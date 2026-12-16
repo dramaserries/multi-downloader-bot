@@ -13,7 +13,7 @@ from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import Application, MessageHandler, filters, ContextTypes, CallbackQueryHandler
 
 # यहाँ अपना नया टोकन डालें
-TOKEN = "9103593916:AAGDuMwa_5fcMhP8S4uZpMHbh-4FG25TdQ0"
+TOKEN = "9103593916:AAF17jAxQMOBBPd3pI5EIizS-yIM1Ow-R-w"
 
 app = Flask(__name__)
 
