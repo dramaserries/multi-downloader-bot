@@ -7,7 +7,6 @@ from flask import Flask
 import imageio_ffmpeg
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import Application, CallbackQueryHandler, CommandHandler, ContextTypes, MessageHandler, filters
-import yt_dlp
 
 # FFmpeg Setup
 os.environ["PATH"] += (
@@ -25,467 +24,425 @@ app = Flask(__name__)
 
 @app.route("/")
 def home():
-  return "NishuAI Bot is alive!"
+    return "NishuAI Bot is alive!"
 
 
 def run_flask():
-  app.run(
-      host="0.0.0.0", port=int(os.environ.get("PORT", 8080)), use_reloader=False
-  )
+    app.run(
+        host="0.0.0.0", port=int(os.environ.get("PORT", 8080)), use_reloader=False
+    )
 
 
 def _load_font(size: int, bold: bool = False):
-  try:
-    from PIL import ImageFont
+    try:
+        from PIL import ImageFont
 
-    candidates = (
-        [
-            "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-            "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
-            "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf",
-            "C:/Windows/Fonts/arialbd.ttf",
-        ]
-        if bold
-        else [
-            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-            "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
-            "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
-            "C:/Windows/Fonts/arial.ttf",
-        ]
-    )
-    for path in candidates:
-      if os.path.exists(path):
-        return ImageFont.truetype(path, size=size)
-    return ImageFont.load_default()
-  except Exception as e:
-    print(f"[Font Error] {e}")
-    return None
+        candidates = (
+            [
+                "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+                "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+                "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf",
+                "C:/Windows/Fonts/arialbd.ttf",
+            ]
+            if bold
+            else [
+                "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+                "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+                "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
+                "C:/Windows/Fonts/arial.ttf",
+            ]
+        )
+        for path in candidates:
+            if os.path.exists(path):
+                return ImageFont.truetype(path, size=size)
+        return ImageFont.load_default()
+    except Exception as e:
+        print(f"[Font Error] {e}")
+        return None
 
 
 def build_banner_image(
     src_path: str = START_IMAGE, dst_path: str = OVERLAY_IMAGE
 ) -> str:
-  """nishu4.jpg ke upar dark card aur high-contrast text banata hai."""
-  if not os.path.exists(src_path):
-    print(f"[Banner Warning] Image not found: {src_path}")
-    return src_path
+    if not os.path.exists(src_path):
+        print(f"[Banner Warning] Image not found: {src_path}")
+        return src_path
 
-  try:
-    from PIL import Image, ImageDraw
+    try:
+        from PIL import Image, ImageDraw
 
-    base = Image.open(src_path).convert("RGBA")
-    w, h = base.size
+        base = Image.open(src_path).convert("RGBA")
+        w, h = base.size
 
-    overlay = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(overlay)
+        overlay = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        draw = ImageDraw.Draw(overlay)
 
-    pad_x = max(20, int(w * 0.035))
-    pad_y = max(20, int(h * 0.035))
-    box_top = int(h * 0.48)
-    box_bottom = h - pad_y
+        pad_x = max(20, int(w * 0.035))
+        pad_y = max(20, int(h * 0.035))
+        box_top = int(h * 0.48)
+        box_bottom = h - pad_y
 
-    # High-opacity dark card taaki font bilkul clear dikhe
-    draw.rounded_rectangle(
-        [pad_x, box_top, w - pad_x, box_bottom],
-        radius=max(14, int(w * 0.02)),
-        fill=(8, 10, 18, 215),
-        outline=(255, 212, 59, 240),
-        width=max(2, int(w * 0.003)),
-    )
+        draw.rounded_rectangle(
+            [pad_x, box_top, w - pad_x, box_bottom],
+            radius=max(14, int(w * 0.02)),
+            fill=(8, 10, 18, 215),
+            outline=(255, 212, 59, 240),
+            width=max(2, int(w * 0.003)),
+        )
 
-    title_font = _load_font(max(24, int(w * 0.038)), bold=True)
-    sub_font = _load_font(max(16, int(w * 0.024)), bold=True)
-    body_font = _load_font(max(15, int(w * 0.022)), bold=False)
+        title_font = _load_font(max(24, int(w * 0.038)), bold=True)
+        sub_font = _load_font(max(16, int(w * 0.024)), bold=True)
+        body_font = _load_font(max(15, int(w * 0.022)), bold=False)
 
-    x_left = pad_x + max(18, int(w * 0.03))
-    x_right = w - pad_x - max(18, int(w * 0.03))
-    max_width = max(120, x_right - x_left)
-    y = box_top + max(16, int(h * 0.022))
+        x_left = pad_x + max(18, int(w * 0.03))
+        x_right = w - pad_x - max(18, int(w * 0.03))
+        max_width = max(120, x_right - x_left)
+        y = box_top + max(16, int(h * 0.022))
 
-    def draw_line(text_str, font, fill_rgba, y_pos, gap=8):
-      if y_pos >= box_bottom - 14:
-        return y_pos
-      if font is None:
-        draw.text((x_left, y_pos), text_str, fill=fill_rgba)
-        return y_pos + 22
+        def draw_line(text_str, font, fill_rgba, y_pos, gap=8):
+            if y_pos >= box_bottom - 14:
+                return y_pos
+            if font is None:
+                draw.text((x_left, y_pos), text_str, fill=fill_rgba)
+                return y_pos + 22
 
-      words = text_str.split(" ")
-      lines = []
-      cur = ""
-      for word in words:
-        test = f"{cur} {word}".strip()
-        bbox = draw.textbbox((0, 0), test, font=font)
-        if (bbox[2] - bbox[0]) <= max_width or not cur:
-          cur = test
-        else:
-          lines.append(cur)
-          cur = word
-      if cur:
-        lines.append(cur)
+            words = text_str.split(" ")
+            lines = []
+            cur = ""
+            for word in words:
+                test = f"{cur} {word}".strip()
+                bbox = draw.textbbox((0, 0), test, font=font)
+                if (bbox[2] - bbox[0]) <= max_width or not cur:
+                    cur = test
+                else:
+                    lines.append(cur)
+                    cur = word
+            if cur:
+                lines.append(cur)
 
-      for line in lines:
-        if y_pos >= box_bottom - 14:
-          break
-        for dx, dy in ((-1, -1), (1, -1), (-1, 1), (1, 1)):
-          draw.text(
-              (x_left + dx, y_pos + dy),
-              line,
-              font=font,
-              fill=(0, 0, 0, 245),
-          )
-        draw.text((x_left, y_pos), line, font=font, fill=fill_rgba)
-        bbox = draw.textbbox((0, 0), line, font=font)
-        y_pos += max(18, (bbox[3] - bbox[1]) + gap)
-      return y_pos
+            for line in lines:
+                if y_pos >= box_bottom - 14:
+                    break
+                for dx, dy in ((-1, -1), (1, -1), (-1, 1), (1, 1)):
+                    draw.text(
+                        (x_left + dx, y_pos + dy),
+                        line,
+                        font=font,
+                        fill=(0, 0, 0, 245),
+                    )
+                draw.text((x_left, y_pos), line, font=font, fill=fill_rgba)
+                bbox = draw.textbbox((0, 0), line, font=font)
+                y_pos += max(18, (bbox[3] - bbox[1]) + gap)
+            return y_pos
 
-    # Bright Gold Title + Tagline
-    y = draw_line(
-        "NISHU REEL STUDIO", title_font, (255, 212, 59, 255), y, gap=6
-    )
-    y = draw_line(
-        "Your personal HD Reel & Audio studio.",
-        sub_font,
-        (102, 227, 255, 255),
-        y,
-        gap=10,
-    )
+        y = draw_line(
+            "NISHU REEL STUDIO", title_font, (255, 212, 59, 255), y, gap=6
+        )
+        y = draw_line(
+            "Your personal HD Reel & Audio studio.",
+            sub_font,
+            (102, 227, 255, 255),
+            y,
+            gap=10,
+        )
 
-    if y + 10 < box_bottom - 20:
-      draw.line(
-          [(x_left, y), (x_right, y)],
-          fill=(255, 212, 59, 140),
-          width=2,
-      )
-      y += max(10, int(h * 0.015))
+        if y + 10 < box_bottom - 20:
+            draw.line(
+                [(x_left, y), (x_right, y)],
+                fill=(255, 212, 59, 140),
+                width=2,
+            )
+            y += max(10, int(h * 0.015))
 
-    y = draw_line(
-        "Input: Instagram Reel URL",
-        body_font,
-        (255, 255, 255, 255),
-        y,
-        gap=6,
-    )
-    y = draw_line(
-        "Output: Full HD MP4  |  MP3 Audio",
-        body_font,
-        (255, 255, 255, 255),
-        y,
-        gap=6,
-    )
-    y = draw_line(
-        "Speed: Instant Fetch",
-        body_font,
-        (255, 255, 255, 255),
-        y,
-        gap=10,
-    )
-    draw_line(
-        "Koi bhi Instagram Reel link bhejein aur format chunein.",
-        sub_font,
-        (120, 255, 175, 255),
-        y,
-        gap=6,
-    )
+        y = draw_line(
+            "Input: Instagram Reel URL",
+            body_font,
+            (255, 255, 255, 255),
+            y,
+            gap=6,
+        )
+        y = draw_line(
+            "Output: Full HD MP4  |  MP3 Audio",
+            body_font,
+            (255, 255, 255, 255),
+            y,
+            gap=6,
+        )
+        y = draw_line(
+            "Speed: Instant Fetch",
+            body_font,
+            (255, 255, 255, 255),
+            y,
+            gap=10,
+        )
+        draw_line(
+            "Koi bhi Instagram Reel link bhejein aur format chunein.",
+            sub_font,
+            (120, 255, 175, 255),
+            y,
+            gap=6,
+        )
 
-    combined = Image.alpha_composite(base, overlay).convert("RGB")
-    combined.save(dst_path, format="JPEG", quality=92)
-    return dst_path
-  except Exception as e:
-    print(f"[Banner Error] {e}")
-    return src_path
+        combined = Image.alpha_composite(base, overlay).convert("RGB")
+        combined.save(dst_path, format="JPEG", quality=92)
+        return dst_path
+    except Exception as e:
+        print(f"[Banner Error] {e}")
+        return src_path
 
 
 def cleanup_temp_files(prefix: str):
-  for path in glob.glob(f"{prefix}*"):
-    try:
-      if os.path.isfile(path):
-        os.remove(path)
-    except Exception:
-      pass
+    for path in glob.glob(f"{prefix}*"):
+        try:
+            if os.path.isfile(path):
+                os.remove(path)
+        except Exception:
+            pass
 
 
 # ==========================================
 # START COMMAND
 # ==========================================
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
-  keyboard = InlineKeyboardMarkup([
-      [
-          InlineKeyboardButton("HD Video Guide", callback_data="guide_hd"),
-          InlineKeyboardButton("MP3 Audio", callback_data="guide_mp3"),
-      ],
-      [
-          InlineKeyboardButton("How It Works", callback_data="how_it_works"),
-      ],
-  ])
+    keyboard = InlineKeyboardMarkup([
+        [
+            InlineKeyboardButton("HD Video Guide", callback_data="guide_hd"),
+            InlineKeyboardButton("MP3 Audio", callback_data="guide_mp3"),
+        ],
+        [
+            InlineKeyboardButton("How It Works", callback_data="how_it_works"),
+        ],
+    ])
 
-  rendered_path = build_banner_image(START_IMAGE, OVERLAY_IMAGE)
-  if os.path.exists(rendered_path):
-    with open(rendered_path, "rb") as photo:
-      await update.message.reply_photo(
-          photo=photo,
-          reply_markup=keyboard,
-          read_timeout=120,
-          write_timeout=120,
-          connect_timeout=60,
-      )
-  else:
-    await update.message.reply_text(
-        text=(
-            "NISHU REEL STUDIO\nYour personal HD Reel & Audio studio.\n\n"
-            "Input: Instagram Reel URL\nOutput: Full HD MP4 | MP3 Audio\n"
-            "Speed: Instant Fetch\n\nKoi bhi Instagram Reel link bhejein aur"
-            " format chunein."
-        ),
-        reply_markup=keyboard,
-    )
+    rendered_path = build_banner_image(START_IMAGE, OVERLAY_IMAGE)
+    if os.path.exists(rendered_path):
+        with open(rendered_path, "rb") as photo:
+            await update.message.reply_photo(
+                photo=photo,
+                reply_markup=keyboard,
+                read_timeout=120,
+                write_timeout=120,
+                connect_timeout=60,
+            )
+    else:
+        await update.message.reply_text(
+            text=(
+                "NISHU REEL STUDIO\nYour personal HD Reel & Audio studio.\n\n"
+                "Input: Instagram Reel URL\nOutput: Full HD MP4 | MP3 Audio\n"
+                "Speed: Instant Fetch\n\nKoi bhi Instagram Reel link bhejein aur"
+                " format chunein."
+            ),
+            reply_markup=keyboard,
+        )
 
 
 # ==========================================
 # LINK RECEIVED
 # ==========================================
 async def link_received(update: Update, context: ContextTypes.DEFAULT_TYPE):
-  url = (update.message.text or "").strip()
+    url = (update.message.text or "").strip()
 
-  if "instagram.com" not in url:
-    await update.message.reply_text("Sirf Instagram Reel ka link bhejein.")
-    return
+    if "instagram.com" not in url:
+        await update.message.reply_text("Sirf Instagram Reel ka link bhejein.")
+        return
 
-  context.user_data["url"] = url
+    context.user_data["url"] = url
 
-  keyboard = [
-      [
-          InlineKeyboardButton("1080p (Best)", callback_data="dl_1080"),
-          InlineKeyboardButton("720p", callback_data="dl_720"),
-      ],
-      [
-          InlineKeyboardButton("360p (Small Size)", callback_data="dl_360"),
-          InlineKeyboardButton("Audio (MP3)", callback_data="dl_mp3"),
-      ],
-  ]
-  reply_markup = InlineKeyboardMarkup(keyboard)
+    keyboard = [
+        [
+            InlineKeyboardButton("1080p (Best)", callback_data="dl_1080"),
+            InlineKeyboardButton("720p", callback_data="dl_720"),
+        ],
+        [
+            InlineKeyboardButton("360p (Small Size)", callback_data="dl_360"),
+            InlineKeyboardButton("Audio (MP3)", callback_data="dl_mp3"),
+        ],
+    ]
+    reply_markup = InlineKeyboardMarkup(keyboard)
 
-  await update.message.reply_text(
-      "NISHU AI DOWNLOADER\nPlease select your download quality:",
-      reply_markup=reply_markup,
-  )
+    await update.message.reply_text(
+        "NISHU AI DOWNLOADER\nPlease select your download quality:",
+        reply_markup=reply_markup,
+    )
+
+
+# ==========================================
+# DOWNLOAD USING AVD (NO COOKIES NEEDED)
+# ==========================================
+def download_with_avd(url: str, quality: str, output_prefix: str):
+    """agent-video-downloader use karke download karta hai."""
+    import subprocess
+
+    output_file = f"{output_prefix}.mp4"
+
+    # avd CLI command
+    cmd = [
+        "avd", "download", url,
+        "-o", output_file,
+    ]
+
+    result = subprocess.run(
+        cmd,
+        capture_output=True,
+        text=True,
+        timeout=180,  # 3 minute timeout
+    )
+
+    if result.returncode != 0:
+        error_msg = result.stderr or result.stdout or "Unknown error"
+        raise Exception(f"AVD failed: {error_msg[:200]}")
+
+    if not os.path.exists(output_file):
+        raise Exception("AVD ne file download nahi ki.")
+
+    return output_file
 
 
 # ==========================================
 # BUTTON CLICK
 # ==========================================
 async def button_click(update: Update, context: ContextTypes.DEFAULT_TYPE):
-  query = update.callback_query
-  await query.answer()
+    query = update.callback_query
+    await query.answer()
 
-  action = query.data
+    action = query.data
 
-  if action == "guide_hd":
-    await query.message.reply_text(
-        "HD Video Download\n"
-        "Instagram Reel ka link bhejne ke baad 1080p, 720p, ya 360p chunein."
-    )
-    return
-  elif action == "guide_mp3":
-    await query.message.reply_text(
-        "MP3 Audio Extract\n"
-        "Reel link bhejne ke baad 'Audio (MP3)' button dabayein."
-    )
-    return
-  elif action == "how_it_works":
-    await query.message.reply_text(
-        "How It Works\n"
-        "1. Public Instagram Reel ka link copy karein.\n"
-        "2. Yahan paste karke bhejein.\n"
-        "3. Format select karein — bot download karke upload karega."
-    )
-    return
+    if action == "guide_hd":
+        await query.message.reply_text(
+            "HD Video Download\n"
+            "Instagram Reel ka link bhejne ke baad 1080p, 720p, ya 360p chunein."
+        )
+        return
+    elif action == "guide_mp3":
+        await query.message.reply_text(
+            "MP3 Audio Extract\n"
+            "Reel link bhejne ke baad 'Audio (MP3)' button dabayein."
+        )
+        return
+    elif action == "how_it_works":
+        await query.message.reply_text(
+            "How It Works\n"
+            "1. Public Instagram Reel ka link copy karein.\n"
+            "2. Yahan paste karke bhejein.\n"
+            "3. Format select karein — bot download karke upload karega."
+        )
+        return
 
-  url = context.user_data.get("url")
-  if not url:
-    await query.edit_message_text("Link not found. Please send the link again.")
-    return
+    url = context.user_data.get("url")
+    if not url:
+        await query.edit_message_text("Link not found. Please send the link again.")
+        return
 
-  user_prefix = f"media_{query.from_user.id}_{int(time.time())}"
-  cleanup_temp_files(user_prefix)
+    user_prefix = f"media_{query.from_user.id}_{int(time.time())}"
+    cleanup_temp_files(user_prefix)
 
-  base_opts = {
-      "force_ipv4": True,
-      "outtmpl": f"{user_prefix}.%(ext)s",
-      "quiet": True,
-      "no_warnings": True,
-      "nocheckcertificate": True,
-      "http_headers": {
-          "User-Agent": (
-              "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
-              " (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-          )
-      },
-  }
-
-  if os.path.exists("insta_cookies.txt"):
-    base_opts["cookiefile"] = "insta_cookies.txt"
-  elif os.path.exists("cookies.txt"):
-    base_opts["cookiefile"] = "cookies.txt"
-
-  if action == "dl_1080":
-    ydl_opts = {**base_opts, "format": "best"}
-    quality_text = "1080p"
-  elif action == "dl_720":
-    ydl_opts = {**base_opts, "format": "bestvideo[height<=720]+bestaudio/best"}
-    quality_text = "720p"
-  elif action == "dl_360":
-    ydl_opts = {
-        **base_opts,
-        "format": "bestvideo[height<=360]+bestaudio/best",
-        "postprocessor_args": ["-crf", "32", "-preset", "ultrafast"],
+    quality_map = {
+        "dl_1080": "1080p",
+        "dl_720": "720p",
+        "dl_360": "360p",
+        "dl_mp3": "MP3",
     }
-    quality_text = "360p (Compressed)"
-  elif action == "dl_mp3":
-    ydl_opts = {
-        **base_opts,
-        "format": "bestaudio/best",
-        "postprocessors": [{
-            "key": "FFmpegExtractAudio",
-            "preferredcodec": "mp3",
-            "preferredquality": "64",
-        }],
-    }
-    quality_text = "MP3 (64kbps)"
-  else:
-    return
+    quality_text = quality_map.get(action, "1080p")
 
-  msg = await query.edit_message_text(
-      "NISHU AI • ENGINE v2.0\n"
-      f"Quality: {quality_text}\n"
-      "Status: Initializing...\n"
-      "Progress: 0%"
-  )
+    msg = await query.edit_message_text(
+        "NISHU AI • ENGINE v2.0\n"
+        f"Quality: {quality_text}\n"
+        "Status: Initializing...\n"
+        "Progress: 0%"
+    )
 
-  last_update_time = 0
-  loop = asyncio.get_running_loop()
+    try:
+        # AVD se download karein (bina cookies ke)
+        filename = await asyncio.to_thread(
+            download_with_avd, url, quality_text, user_prefix
+        )
 
-  def progress_hook(d):
-    nonlocal last_update_time
-    if d["status"] == "downloading":
-      current_time = time.time()
-      if current_time - last_update_time >= 3:
-        last_update_time = current_time
+        if not filename or not os.path.exists(filename):
+            raise FileNotFoundError("Downloaded file missing.")
 
-        downloaded = d.get("downloaded_bytes", 0)
-        total = d.get("total_bytes") or d.get("total_bytes_estimate", 0)
-        speed = d.get("_speed_str", "N/A").strip()
+        file_size_mb = os.path.getsize(filename) / (1024 * 1024)
+        if file_size_mb > 50:
+            await msg.edit_text(
+                f"File too large! Size is {file_size_mb:.1f}MB (limit 50MB)."
+            )
+            cleanup_temp_files(user_prefix)
+            return
 
-        if total > 0:
-          percent = int((downloaded / total) * 100)
-          filled = int(percent / 10)
-          bar = "#" * filled + "-" * (10 - filled)
+        await msg.edit_text("Download Complete! Uploading to Telegram...")
 
-          text = (
-              "NISHU AI • ENGINE v2.0\n"
-              f"Quality: {quality_text}\n"
-              f"Speed: {speed}\n"
-              f"Progress: [{bar}] {percent}%"
-          )
-          try:
-            asyncio.run_coroutine_threadsafe(msg.edit_text(text), loop)
-          except Exception:
+        if action == "dl_mp3":
+            # MP3 ke liye FFmpeg se convert karein
+            mp3_file = f"{user_prefix}.mp3"
+            ffmpeg_cmd = [
+                "ffmpeg", "-y", "-i", filename,
+                "-vn", "-acodec", "libmp3lame", "-q:a", "4", mp3_file
+            ]
+            subprocess.run(ffmpeg_cmd, capture_output=True, timeout=60)
+
+            if os.path.exists(mp3_file):
+                with open(mp3_file, "rb") as audio:
+                    await query.message.reply_audio(
+                        audio=audio,
+                        title="Instagram Reel Audio",
+                        read_timeout=120,
+                        write_timeout=120,
+                        connect_timeout=60,
+                    )
+            else:
+                # Agar FFmpeg fail ho toh video bhej dein
+                with open(filename, "rb") as video:
+                    await query.message.reply_video(
+                        video=video,
+                        caption="Audio extraction failed, sending video instead.",
+                        supports_streaming=True,
+                    )
+        else:
+            with open(filename, "rb") as video:
+                await query.message.reply_video(
+                    video=video,
+                    caption=f"{quality_text} Downloaded Successfully!",
+                    supports_streaming=True,
+                    read_timeout=120,
+                    write_timeout=120,
+                    connect_timeout=60,
+                )
+
+        cleanup_temp_files(user_prefix)
+        try:
+            await msg.delete()
+        except Exception:
             pass
 
-  ydl_opts["progress_hooks"] = [progress_hook]
-  filename = None
-  info = {}
-
-  try:
-    with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-      info = ydl.extract_info(url, download=True)
-      prepared = ydl.prepare_filename(info)
-      if action == "dl_mp3":
-        candidate = prepared.rsplit(".", 1)[0] + ".mp3"
-        filename = candidate if os.path.exists(candidate) else prepared
-      else:
-        filename = prepared
-
-    if not filename or not os.path.exists(filename):
-      matches = [
-          f
-          for f in glob.glob(f"{user_prefix}*")
-          if not f.endswith((".part", ".ytdl", ".temp"))
-      ]
-      if matches:
-        filename = max(matches, key=os.path.getsize)
-
-    if not filename or not os.path.exists(filename):
-      raise FileNotFoundError(
-          "Downloaded file ready nahi hui (output file missing)."
-      )
-
-    file_size_mb = os.path.getsize(filename) / (1024 * 1024)
-    if file_size_mb > 50:
-      await msg.edit_text(
-          f"File too large! Size is {file_size_mb:.1f}MB (limit 50MB). Choose"
-          " 360p or MP3."
-      )
-      cleanup_temp_files(user_prefix)
-      return
-
-    await msg.edit_text("Download Complete! Uploading to Telegram...")
-
-    if action == "dl_mp3":
-      with open(filename, "rb") as audio:
-        await query.message.reply_audio(
-            audio=audio,
-            title=info.get("title", "Audio")[:64],
-            read_timeout=120,
-            write_timeout=120,
-            connect_timeout=60,
-        )
-    else:
-      with open(filename, "rb") as video:
-        await query.message.reply_video(
-            video=video,
-            caption=f"{quality_text} Downloaded Successfully!",
-            supports_streaming=True,
-            read_timeout=120,
-            write_timeout=120,
-            connect_timeout=60,
-        )
-
-    cleanup_temp_files(user_prefix)
-    try:
-      await msg.delete()
-    except Exception:
-      pass
-
-  except Exception as e:
-    cleanup_temp_files(user_prefix)
-    error_str = str(e)[:180]
-    error_msg = f"Process Failed:\n{error_str}"
-    try:
-      await msg.edit_text(error_msg)
-    except Exception:
-      await query.message.reply_text(error_msg)
+    except Exception as e:
+        cleanup_temp_files(user_prefix)
+        error_str = str(e)[:180]
+        error_msg = f"Process Failed:\n{error_str}"
+        try:
+            await msg.edit_text(error_msg)
+        except Exception:
+            await query.message.reply_text(error_msg)
 
 
 # ==========================================
 # MAIN
 # ==========================================
 def main():
-  application = (
-      Application.builder()
-      .token(TOKEN)
-      .read_timeout(120)
-      .write_timeout(120)
-      .connect_timeout(60)
-      .build()
-  )
-  application.add_handler(CommandHandler("start", start))
-  application.add_handler(
-      MessageHandler(filters.TEXT & ~filters.COMMAND, link_received)
-  )
-  application.add_handler(CallbackQueryHandler(button_click))
-  application.run_polling()
+    application = (
+        Application.builder()
+        .token(TOKEN)
+        .read_timeout(120)
+        .write_timeout(120)
+        .connect_timeout(60)
+        .build()
+    )
+    application.add_handler(CommandHandler("start", start))
+    application.add_handler(
+        MessageHandler(filters.TEXT & ~filters.COMMAND, link_received)
+    )
+    application.add_handler(CallbackQueryHandler(button_click))
+    application.run_polling()
 
 
 if __name__ == "__main__":
-  threading.Thread(target=run_flask, daemon=True).start()
-  main()
+    threading.Thread(target=run_flask, daemon=True).start()
+    main()
