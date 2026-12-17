@@ -268,20 +268,32 @@ async def link_received(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 # ==========================================
-# DOWNLOAD USING AVD (FIXED COMMAND)
+# DOWNLOAD USING AVD (WITH SETUP & FALLBACK)
 # ==========================================
 def download_with_avd(url: str, output_prefix: str):
-    """agent-video-downloader use karke download karta hai (bina -o option ke)."""
+    """agent-video-downloader use karke download karta hai (bina cookies ke)."""
     
-    # AVD ka default download folder use karein
+    # Step 1: AVD agent-setup chalayein (FFmpeg aur deps install karega)
+    try:
+        setup_result = subprocess.run(
+            ["avd", "agent-setup"],
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        if setup_result.returncode != 0:
+            print(f"[AVD Setup Warning] {setup_result.stderr[:200]}")
+    except Exception as e:
+        print(f"[AVD Setup Error] {e}")
+    
+    # Step 2: Download folder set karein
     download_dir = "./downloads"
     os.makedirs(download_dir, exist_ok=True)
     
-    # AVD_DOWNLOAD_DIR environment variable set karein
     env = os.environ.copy()
     env["AVD_DOWNLOAD_DIR"] = download_dir
     
-    # avd download command (bina -o option ke)
+    # Step 3: avd download command (bina -o option ke)
     cmd = ["avd", "download", url]
     
     result = subprocess.run(
@@ -296,8 +308,12 @@ def download_with_avd(url: str, output_prefix: str):
         error_msg = result.stderr or result.stdout or "Unknown error"
         raise Exception(f"AVD failed: {error_msg[:200]}")
     
-    # Download folder se latest file dhoondein
+    # Step 4: Download folder se latest file dhoondein
     files = glob.glob(f"{download_dir}/*")
+    if not files:
+        # Agar download folder khali hai, toh current directory mein bhi check karein
+        files = glob.glob("*.mp4") + glob.glob("*.webm") + glob.glob("*.mkv")
+    
     if not files:
         raise Exception("AVD ne koi file download nahi ki.")
     
@@ -453,7 +469,7 @@ def main():
         MessageHandler(filters.TEXT & ~filters.COMMAND, link_received)
     )
     application.add_handler(CallbackQueryHandler(button_click))
-    application.run_polling()
+    application.run_polling(drop_pending_updates=True)
 
 
 if __name__ == "__main__":
