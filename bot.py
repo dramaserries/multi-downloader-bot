@@ -17,6 +17,9 @@ os.environ["PATH"] += (
 # Yahan apna naya token dalein
 TOKEN = "9103593916:AAF17jAxQMOBBPd3pI5EIizS-yIM1Ow-R-w"
 
+# /start ke saath bhejne wali image file (GitHub repo mein nishu4.jpg rakhein)
+START_IMAGE = "nishu4.jpg"
+
 app = Flask(__name__)
 
 
@@ -31,7 +34,7 @@ def run_flask():
   )
 
 
-WELCOME_MESSAGE = (
+WELCOME_CAPTION = (
     "✦ 𝗡𝗜𝗦𝗛𝗨 𝗥𝗘𝗘𝗟 𝗦𝗧𝗨𝗗𝗜𝗢\n"
     "Your personal HD Reel & Audio studio.\n\n"
     "────────────────────────\n"
@@ -40,7 +43,7 @@ WELCOME_MESSAGE = (
     "▸ Speed   : Instant Fetch\n"
     "────────────────────────\n\n"
     "Bas koi bhi Instagram Reel ka link bhejein aur neeche se format chunein"
-    " ⚡"
+    " ⚡️"
 )
 
 
@@ -54,7 +57,7 @@ def cleanup_temp_files(prefix: str):
 
 
 # ==========================================
-# START COMMAND
+# START COMMAND (WITH IMAGE BACKGROUND)
 # ==========================================
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
   keyboard = InlineKeyboardMarkup([
@@ -66,10 +69,22 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
           InlineKeyboardButton("ℹ️ How It Works", callback_data="how_it_works"),
       ],
   ])
-  await update.message.reply_text(
-      text=WELCOME_MESSAGE,
-      reply_markup=keyboard,
-  )
+
+  if os.path.exists(START_IMAGE):
+    with open(START_IMAGE, "rb") as photo:
+      await update.message.reply_photo(
+          photo=photo,
+          caption=WELCOME_CAPTION,
+          reply_markup=keyboard,
+          read_timeout=120,
+          write_timeout=120,
+          connect_timeout=60,
+      )
+  else:
+    await update.message.reply_text(
+        text=WELCOME_CAPTION,
+        reply_markup=keyboard,
+    )
 
 
 # ==========================================
@@ -245,7 +260,6 @@ async def button_click(update: Update, context: ContextTypes.DEFAULT_TYPE):
       else:
         filename = prepared
 
-    # Agar exact filename nahi mila to prefix se generated file dhoondein
     if not filename or not os.path.exists(filename):
       matches = [
           f
