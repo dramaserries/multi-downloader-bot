@@ -17,8 +17,8 @@ os.environ["PATH"] += (
 # Yahan apna naya token dalein
 TOKEN = "9103593916:AAF17jAxQMOBBPd3pI5EIizS-yIM1Ow-R-w"
 
-# /start ke saath bhejne wali image file (GitHub repo mein nishu4.jpg rakhein)
 START_IMAGE = "nishu4.jpg"
+OVERLAY_IMAGE = "start_banner_rendered.jpg"
 
 app = Flask(__name__)
 
@@ -34,17 +34,156 @@ def run_flask():
   )
 
 
-WELCOME_CAPTION = (
-    "✦ 𝗡𝗜𝗦𝗛𝗨 𝗥𝗘𝗘𝗟 𝗦𝗧𝗨𝗗𝗜𝗢\n"
-    "Your personal HD Reel & Audio studio.\n\n"
-    "────────────────────────\n"
-    "▸ Input   : Instagram Reel URL\n"
-    "▸ Output  : Full HD MP4  •  MP3 Audio\n"
-    "▸ Speed   : Instant Fetch\n"
-    "────────────────────────\n\n"
-    "Bas koi bhi Instagram Reel ka link bhejein aur neeche se format chunein"
-    " ⚡️"
-)
+def _load_font(size: int, bold: bool = False):
+  try:
+    from PIL import ImageFont
+
+    candidates = (
+        [
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+            "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+            "C:/Windows/Fonts/arialbd.ttf",
+        ]
+        if bold
+        else [
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+            "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+            "C:/Windows/Fonts/arial.ttf",
+        ]
+    )
+    for path in candidates:
+      if os.path.exists(path):
+        return ImageFont.truetype(path, size=size)
+    return ImageFont.load_default()
+  except Exception:
+    return None
+
+
+def build_banner_image(
+    src_path: str = START_IMAGE, dst_path: str = OVERLAY_IMAGE
+) -> str:
+  """nishu4.jpg ke upar readable dark panel aur bright text draw karke nayi image banata hai."""
+  if not os.path.exists(src_path):
+    return src_path
+
+  try:
+    from PIL import Image, ImageDraw
+
+    base = Image.open(src_path).convert("RGBA")
+    w, h = base.size
+
+    # Dark semi-transparent overlay taaki bright text har area mein clear dikhe
+    overlay = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(overlay)
+
+    pad_x = max(24, int(w * 0.04))
+    pad_y = max(24, int(h * 0.04))
+    box_top = int(h * 0.44)
+    box_bottom = h - pad_y
+
+    draw.rounded_rectangle(
+        [pad_x, box_top, w - pad_x, box_bottom],
+        radius=max(16, int(w * 0.025)),
+        fill=(10, 12, 20, 195),  # Dark navy-black translucent card
+        outline=(255, 205, 70, 210),  # Subtle gold border
+        width=max(2, int(w * 0.003)),
+    )
+
+    title_font = _load_font(max(22, int(w * 0.036)), bold=True)
+    tagline_font = _load_font(max(16, int(w * 0.023)), bold=False)
+    body_font = _load_font(max(15, int(w * 0.021)), bold=False)
+    cta_font = _load_font(max(16, int(w * 0.022)), bold=True)
+
+    x_text = pad_x + max(20, int(w * 0.03))
+    y = box_top + max(18, int(h * 0.025))
+    max_width = (w - pad_x) - x_text - max(18, int(w * 0.025))
+
+    def draw_wrapped(text_str, font, fill, y_pos, line_gap=8):
+      if font is None:
+        draw.text((x_text, y_pos), text_str, fill=fill)
+        return y_pos + 24
+      words = text_str.split(" ")
+      lines = []
+      current = ""
+      for word in words:
+        test = f"{current} {word}".strip()
+        bbox = draw.textbbox((0, 0), test, font=font)
+        if (bbox[2] - bbox[0]) <= max_width or not current:
+          current = test
+        else:
+          lines.append(current)
+          current = word
+      if current:
+        lines.append(current)
+
+      for line in lines:
+        if y_pos + 24 > box_bottom - 12:
+          break
+        # Light drop shadow for sharp contrast
+        draw.text((x_text + 1, y_pos + 1), line, font=font, fill=(0, 0, 0, 220))
+        draw.text((x_text, y_pos), line, font=font, fill=fill)
+        bbox = draw.textbbox((0, 0), line, font=font)
+        y_pos += (bbox[3] - bbox[1]) + line_gap
+      return y_pos
+
+    y = draw_wrapped(
+        "NISHU REEL STUDIO",
+        title_font,
+        (255, 215, 85, 255),
+        y,
+        line_gap=6,
+    )
+    y = draw_wrapped(
+        "Your personal HD Reel & Audio studio.",
+        tagline_font,
+        (165, 240, 255, 255),
+        y,
+        line_gap=10,
+    )
+
+    # Divider line
+    if y + 12 < box_bottom - 20:
+      draw.line(
+          [(x_text, y), (w - pad_x - max(18, int(w * 0.025)), y)],
+          fill=(255, 255, 255, 80),
+          width=2,
+      )
+      y += max(12, int(h * 0.018))
+
+    y = draw_wrapped(
+        "Input: Instagram Reel URL",
+        body_font,
+        (255, 255, 255, 255),
+        y,
+        line_gap=6,
+    )
+    y = draw_wrapped(
+        "Output: Full HD MP4  |  MP3 Audio",
+        body_font,
+        (255, 255, 255, 255),
+        y,
+        line_gap=6,
+    )
+    y = draw_wrapped(
+        "Speed: Instant Fetch",
+        body_font,
+        (255, 255, 255, 255),
+        y,
+        line_gap=10,
+    )
+    draw_wrapped(
+        "Koi bhi Instagram Reel link bhejein aur format chunein.",
+        cta_font,
+        (130, 255, 175, 255),
+        y,
+        line_gap=6,
+    )
+
+    final_img = Image.alpha_composite(base, overlay).convert("RGB")
+    final_img.save(dst_path, quality=92)
+    return dst_path
+  except Exception:
+    return src_path
 
 
 def cleanup_temp_files(prefix: str):
@@ -57,24 +196,24 @@ def cleanup_temp_files(prefix: str):
 
 
 # ==========================================
-# START COMMAND (WITH IMAGE BACKGROUND)
+# START COMMAND (TEXT ON TOP OF IMAGE)
 # ==========================================
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
   keyboard = InlineKeyboardMarkup([
       [
-          InlineKeyboardButton("🎬 HD Video Guide", callback_data="guide_hd"),
-          InlineKeyboardButton("🎵 MP3 Audio", callback_data="guide_mp3"),
+          InlineKeyboardButton("HD Video Guide", callback_data="guide_hd"),
+          InlineKeyboardButton("MP3 Audio", callback_data="guide_mp3"),
       ],
       [
-          InlineKeyboardButton("ℹ️ How It Works", callback_data="how_it_works"),
+          InlineKeyboardButton("How It Works", callback_data="how_it_works"),
       ],
   ])
 
-  if os.path.exists(START_IMAGE):
-    with open(START_IMAGE, "rb") as photo:
+  rendered_path = build_banner_image(START_IMAGE, OVERLAY_IMAGE)
+  if os.path.exists(rendered_path):
+    with open(rendered_path, "rb") as photo:
       await update.message.reply_photo(
           photo=photo,
-          caption=WELCOME_CAPTION,
           reply_markup=keyboard,
           read_timeout=120,
           write_timeout=120,
@@ -82,7 +221,12 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
       )
   else:
     await update.message.reply_text(
-        text=WELCOME_CAPTION,
+        text=(
+            "NISHU REEL STUDIO\nYour personal HD Reel & Audio studio.\n\n"
+            "Input: Instagram Reel URL\nOutput: Full HD MP4 | MP3 Audio\n"
+            "Speed: Instant Fetch\n\nKoi bhi Instagram Reel link bhejein aur"
+            " format chunein."
+        ),
         reply_markup=keyboard,
     )
 
@@ -93,27 +237,26 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
 async def link_received(update: Update, context: ContextTypes.DEFAULT_TYPE):
   url = (update.message.text or "").strip()
 
-  # Sirf Instagram link allow karein
   if "instagram.com" not in url:
-    await update.message.reply_text("⚠️ Sirf Instagram Reel ka link bhejein.")
+    await update.message.reply_text("Sirf Instagram Reel ka link bhejein.")
     return
 
   context.user_data["url"] = url
 
   keyboard = [
       [
-          InlineKeyboardButton("🔥 1080p (Best)", callback_data="dl_1080"),
-          InlineKeyboardButton("⚡ 720p", callback_data="dl_720"),
+          InlineKeyboardButton("1080p (Best)", callback_data="dl_1080"),
+          InlineKeyboardButton("720p", callback_data="dl_720"),
       ],
       [
-          InlineKeyboardButton("📱 360p (Small Size)", callback_data="dl_360"),
-          InlineKeyboardButton("🎵 Audio (MP3)", callback_data="dl_mp3"),
+          InlineKeyboardButton("360p (Small Size)", callback_data="dl_360"),
+          InlineKeyboardButton("Audio (MP3)", callback_data="dl_mp3"),
       ],
   ]
   reply_markup = InlineKeyboardMarkup(keyboard)
 
   await update.message.reply_text(
-      "◈ NISHU AI DOWNLOADER\n👇 Please select your download quality:",
+      "NISHU AI DOWNLOADER\nPlease select your download quality:",
       reply_markup=reply_markup,
   )
 
@@ -129,19 +272,19 @@ async def button_click(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
   if action == "guide_hd":
     await query.message.reply_text(
-        "🎬 HD Video Download\n"
+        "HD Video Download\n"
         "Instagram Reel ka link bhejne ke baad 1080p, 720p, ya 360p chunein."
     )
     return
   elif action == "guide_mp3":
     await query.message.reply_text(
-        "🎵 MP3 Audio Extract\n"
+        "MP3 Audio Extract\n"
         "Reel link bhejne ke baad 'Audio (MP3)' button dabayein."
     )
     return
   elif action == "how_it_works":
     await query.message.reply_text(
-        "ℹ️ How It Works\n"
+        "How It Works\n"
         "1. Public Instagram Reel ka link copy karein.\n"
         "2. Yahan paste karke bhejein.\n"
         "3. Format select karein — bot download karke upload karega."
@@ -150,7 +293,7 @@ async def button_click(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
   url = context.user_data.get("url")
   if not url:
-    await query.edit_message_text("⚠️ Link not found. Please send the link again.")
+    await query.edit_message_text("Link not found. Please send the link again.")
     return
 
   user_prefix = f"media_{query.from_user.id}_{int(time.time())}"
@@ -170,7 +313,6 @@ async def button_click(update: Update, context: ContextTypes.DEFAULT_TYPE):
       },
   }
 
-  # Instagram ke liye cookiefile setup
   if os.path.exists("insta_cookies.txt"):
     base_opts["cookiefile"] = "insta_cookies.txt"
   elif os.path.exists("cookies.txt"):
@@ -204,13 +346,10 @@ async def button_click(update: Update, context: ContextTypes.DEFAULT_TYPE):
     return
 
   msg = await query.edit_message_text(
-      "◈ NISHU AI • ENGINE v2.0\n"
-      "╭──────────────────────\n"
-      f"│ 🎬 Quality: {quality_text}\n"
-      "│ ⚡ Status: Initializing...\n"
-      "│ 📊 Progress: ▱▱▱▱▱▱▱▱▱▱ 0%\n"
-      "╰──────────────────────\n"
-      "🚀 Connecting to servers..."
+      "NISHU AI • ENGINE v2.0\n"
+      f"Quality: {quality_text}\n"
+      "Status: Initializing...\n"
+      "Progress: 0%"
   )
 
   last_update_time = 0
@@ -230,16 +369,13 @@ async def button_click(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if total > 0:
           percent = int((downloaded / total) * 100)
           filled = int(percent / 10)
-          bar = "▰" * filled + "▱" * (10 - filled)
+          bar = "#" * filled + "-" * (10 - filled)
 
           text = (
-              "◈ NISHU AI • ENGINE v2.0\n"
-              "╭──────────────────────\n"
-              f"│ 🎬 Quality: {quality_text}\n"
-              f"│ 🚀 Speed: {speed}\n"
-              f"│ 📊 Progress: {bar} {percent}%\n"
-              "╰──────────────────────\n"
-              "📥 Downloading... Please wait."
+              "NISHU AI • ENGINE v2.0\n"
+              f"Quality: {quality_text}\n"
+              f"Speed: {speed}\n"
+              f"Progress: [{bar}] {percent}%"
           )
           try:
             asyncio.run_coroutine_threadsafe(msg.edit_text(text), loop)
@@ -277,13 +413,13 @@ async def button_click(update: Update, context: ContextTypes.DEFAULT_TYPE):
     file_size_mb = os.path.getsize(filename) / (1024 * 1024)
     if file_size_mb > 50:
       await msg.edit_text(
-          f"❌ File too large!\nSize is {file_size_mb:.1f}MB. Telegram limit is"
-          " 50MB.\nPlease choose 360p or MP3."
+          f"File too large! Size is {file_size_mb:.1f}MB (limit 50MB). Choose"
+          " 360p or MP3."
       )
       cleanup_temp_files(user_prefix)
       return
 
-    await msg.edit_text("⚡ Download Complete!\n📤 Uploading to Telegram...")
+    await msg.edit_text("Download Complete! Uploading to Telegram...")
 
     if action == "dl_mp3":
       with open(filename, "rb") as audio:
@@ -298,9 +434,7 @@ async def button_click(update: Update, context: ContextTypes.DEFAULT_TYPE):
       with open(filename, "rb") as video:
         await query.message.reply_video(
             video=video,
-            caption=(
-                f"✅ {quality_text} Downloaded Successfully!\n🤖 @NishuAI_Bot"
-            ),
+            caption=f"{quality_text} Downloaded Successfully!",
             supports_streaming=True,
             read_timeout=120,
             write_timeout=120,
@@ -316,11 +450,7 @@ async def button_click(update: Update, context: ContextTypes.DEFAULT_TYPE):
   except Exception as e:
     cleanup_temp_files(user_prefix)
     error_str = str(e)[:180]
-    error_msg = (
-        f"❌ Process Failed:\n{error_str}\n\n"
-        "(Instagram login/rate-limit, galat link, ya upload timeout ho sakta"
-        " hai.)"
-    )
+    error_msg = f"Process Failed:\n{error_str}"
     try:
       await msg.edit_text(error_msg)
     except Exception:
