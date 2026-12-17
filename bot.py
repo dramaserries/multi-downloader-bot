@@ -10,9 +10,9 @@ import threading
 import yt_dlp
 from flask import Flask
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
-from telegram.ext import Application, MessageHandler, filters, ContextTypes, CallbackQueryHandler
+from telegram.ext import Application, CommandHandler, MessageHandler, filters, ContextTypes, CallbackQueryHandler
 
-# यहाँ अपना नया टोकन डालें
+# Yahan apna naya token dalein
 TOKEN = "9103593916:AAF17jAxQMOBBPd3pI5EIizS-yIM1Ow-R-w"
 
 app = Flask(__name__)
@@ -24,8 +24,28 @@ def home():
 def run_flask():
     app.run(host='0.0.0.0', port=int(os.environ.get("PORT", 8080)))
 
+# ==========================================
+# START COMMAND
+# ==========================================
+async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    await update.message.reply_text(
+        "👋 <b>Welcome to Nitya's Instagram Reel Downloader!</b> ✨\n\n"
+        "📸 Bas koi bhi <b>Instagram Reel</b> ka link bhejein.\n"
+        "Main aapko HD Video ya MP3 Audio nikaal kar dunga. ⚡",
+        parse_mode='HTML'
+    )
+
+# ==========================================
+# LINK RECEIVED
+# ==========================================
 async def link_received(update: Update, context: ContextTypes.DEFAULT_TYPE):
     url = update.message.text
+    
+    # Sirf Instagram link allow karein
+    if "instagram.com" not in url:
+        await update.message.reply_text("⚠️ <b>Sirf Instagram Reel ka link bhejein.</b>", parse_mode='HTML')
+        return
+
     context.user_data['url'] = url
     
     keyboard = [
@@ -37,11 +57,14 @@ async def link_received(update: Update, context: ContextTypes.DEFAULT_TYPE):
     reply_markup = InlineKeyboardMarkup(keyboard)
     
     await update.message.reply_text(
-        "◈ **NISHU AI DOWNLOADER**\n👇 Please select your download quality:",
+        "◈ <b>NISHU AI DOWNLOADER</b>\n👇 <b>Please select your download quality:</b>",
         reply_markup=reply_markup,
-        parse_mode='Markdown'
+        parse_mode='HTML'
     )
 
+# ==========================================
+# BUTTON CLICK
+# ==========================================
 async def button_click(update: Update, context: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     await query.answer()
@@ -53,21 +76,22 @@ async def button_click(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await query.edit_message_text("⚠️ Link not found. Please send the link again.")
         return
 
-    # --- कुकीज़ चेक करें ---
+    # Instagram ke liye cookiefile setup
     base_opts = {
-        'extractor_args': {'youtube': {'player_client': ['tv', 'mweb', 'web_safari']}},
         'force_ipv4': True,
         'outtmpl': 'media.%(ext)s',
         'quiet': True,
-        'nocheckcertificate': True
+        'nocheckcertificate': True,
+        'http_headers': {
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
+        }
     }
 
-    if "instagram.com" in url:
-        if os.path.exists('insta_cookies.txt'):
-            base_opts['cookiefile'] = 'insta_cookies.txt'
-    else:
-        if os.path.exists('cookies.txt'):
-            base_opts['cookiefile'] = 'cookies.txt'
+    # Agar insta_cookies.txt hai toh use karein
+    if os.path.exists('insta_cookies.txt'):
+        base_opts['cookiefile'] = 'insta_cookies.txt'
+    elif os.path.exists('cookies.txt'):
+        base_opts['cookiefile'] = 'cookies.txt'
 
     if action == "dl_1080":
         ydl_opts = {**base_opts, 'format': 'best'}
@@ -97,14 +121,14 @@ async def button_click(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     msg = await query.edit_message_text(
-        f"◈ **NISHU AI • ENGINE v2.0**\n"
+        f"◈ <b>NISHU AI • ENGINE v2.0</b>\n"
         f"╭──────────────────────\n"
-        f"│ 🎬 **Quality:** `{quality_text}`\n"
-        f"│ ⚡ Status: `Initializing...`\n"
+        f"│ 🎬 <b>Quality:</b> <code>{quality_text}</code>\n"
+        f"│ ⚡ Status: <code>Initializing...</code>\n"
         f"│ 📊 Progress: ▱▱▱▱▱▱▱▱▱▱ 0%\n"
         f"╰──────────────────────\n"
-        f"🚀 *Connecting to servers...*",
-        parse_mode='Markdown'
+        f"🚀 <i>Connecting to servers...</i>",
+        parse_mode='HTML'
     )
 
     last_update_time = 0
@@ -114,7 +138,6 @@ async def button_click(update: Update, context: ContextTypes.DEFAULT_TYPE):
         nonlocal last_update_time
         if d['status'] == 'downloading':
             current_time = time.time()
-            # हर 3 सेकंड में अपडेट करें ताकि Telegram ब्लॉक न करे
             if current_time - last_update_time >= 3:
                 last_update_time = current_time
                 
@@ -128,17 +151,16 @@ async def button_click(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     bar = "▰" * filled + "▱" * (10 - filled)
                     
                     text = (
-                        f"◈ **NISHU AI • ENGINE v2.0**\n"
+                        f"◈ <b>NISHU AI • ENGINE v2.0</b>\n"
                         f"╭──────────────────────\n"
-                        f"│ 🎬 **Quality:** `{quality_text}`\n"
-                        f"│ 🚀 Speed: `{speed}`\n"
+                        f"│ 🎬 <b>Quality:</b> <code>{quality_text}</code>\n"
+                        f"│ 🚀 Speed: <code>{speed}</code>\n"
                         f"│ 📊 Progress: {bar} {percent}%\n"
                         f"╰──────────────────────\n"
-                        f"📥 *Downloading... Please wait.*"
+                        f"📥 <i>Downloading... Please wait.</i>"
                     )
-                    # प्रोग्रेस अपडेट करें (एरर प्रूफ)
                     try:
-                        asyncio.run_coroutine_threadsafe(msg.edit_text(text, parse_mode='Markdown'), loop)
+                        asyncio.run_coroutine_threadsafe(msg.edit_text(text, parse_mode='HTML'), loop)
                     except Exception:
                         pass
 
@@ -172,13 +194,16 @@ async def button_click(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await msg.delete()
 
     except Exception as e:
-        # असली एरर को साफ करके आपको भेजें
         error_str = str(e)[:150].replace('_', ' ').replace('*', ' ').replace('[', ' ').replace('`', ' ').replace(']', ' ')
         error_msg = f"❌ Download Failed:\n{error_str}\n\n(Instagram block kar raha hai, ya link galat hai.)"
         await msg.edit_text(error_msg)
 
+# ==========================================
+# MAIN
+# ==========================================
 def main():
     application = Application.builder().token(TOKEN).build()
+    application.add_handler(CommandHandler("start", start))
     application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, link_received))
     application.add_handler(CallbackQueryHandler(button_click))
     application.run_polling()
