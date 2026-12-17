@@ -268,7 +268,7 @@ async def link_received(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 # ==========================================
-# DOWNLOAD USING AVD (WITH SETUP & FALLBACK)
+# DOWNLOAD USING AVD (WITH SETUP)
 # ==========================================
 def download_with_avd(url: str, output_prefix: str):
     """agent-video-downloader use karke download karta hai (bina cookies ke)."""
@@ -286,14 +286,14 @@ def download_with_avd(url: str, output_prefix: str):
     except Exception as e:
         print(f"[AVD Setup Error] {e}")
     
-    # Step 2: Download folder set karein
-    download_dir = "./downloads"
+    # Step 2: Download folder set karein (AVD default ./download use karta hai)
+    download_dir = "./download"
     os.makedirs(download_dir, exist_ok=True)
     
     env = os.environ.copy()
     env["AVD_DOWNLOAD_DIR"] = download_dir
     
-    # Step 3: avd download command (bina -o option ke)
+    # Step 3: avd download command
     cmd = ["avd", "download", url]
     
     result = subprocess.run(
@@ -311,16 +311,12 @@ def download_with_avd(url: str, output_prefix: str):
     # Step 4: Download folder se latest file dhoondein
     files = glob.glob(f"{download_dir}/*")
     if not files:
-        # Agar download folder khali hai, toh current directory mein bhi check karein
         files = glob.glob("*.mp4") + glob.glob("*.webm") + glob.glob("*.mkv")
     
     if not files:
         raise Exception("AVD ne koi file download nahi ki.")
     
-    # Sabse nayi file uthayein
     latest_file = max(files, key=os.path.getmtime)
-    
-    # File ko output_prefix ke saath rename karein
     ext = os.path.splitext(latest_file)[1]
     output_file = f"{output_prefix}{ext}"
     os.rename(latest_file, output_file)
