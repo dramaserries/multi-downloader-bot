@@ -1,6 +1,7 @@
 import asyncio
 import glob
 import os
+import subprocess
 import threading
 import time
 from flask import Flask
@@ -267,34 +268,47 @@ async def link_received(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 # ==========================================
-# DOWNLOAD USING AVD (NO COOKIES NEEDED)
+# DOWNLOAD USING AVD (FIXED COMMAND)
 # ==========================================
-def download_with_avd(url: str, quality: str, output_prefix: str):
-    """agent-video-downloader use karke download karta hai."""
-    import subprocess
-
-    output_file = f"{output_prefix}.mp4"
-
-    # avd CLI command
-    cmd = [
-        "avd", "download", url,
-        "-o", output_file,
-    ]
-
+def download_with_avd(url: str, output_prefix: str):
+    """agent-video-downloader use karke download karta hai (bina -o option ke)."""
+    
+    # AVD ka default download folder use karein
+    download_dir = "./downloads"
+    os.makedirs(download_dir, exist_ok=True)
+    
+    # AVD_DOWNLOAD_DIR environment variable set karein
+    env = os.environ.copy()
+    env["AVD_DOWNLOAD_DIR"] = download_dir
+    
+    # avd download command (bina -o option ke)
+    cmd = ["avd", "download", url]
+    
     result = subprocess.run(
         cmd,
         capture_output=True,
         text=True,
-        timeout=180,  # 3 minute timeout
+        timeout=180,
+        env=env,
     )
-
+    
     if result.returncode != 0:
         error_msg = result.stderr or result.stdout or "Unknown error"
         raise Exception(f"AVD failed: {error_msg[:200]}")
-
-    if not os.path.exists(output_file):
-        raise Exception("AVD ne file download nahi ki.")
-
+    
+    # Download folder se latest file dhoondein
+    files = glob.glob(f"{download_dir}/*")
+    if not files:
+        raise Exception("AVD ne koi file download nahi ki.")
+    
+    # Sabse nayi file uthayein
+    latest_file = max(files, key=os.path.getmtime)
+    
+    # File ko output_prefix ke saath rename karein
+    ext = os.path.splitext(latest_file)[1]
+    output_file = f"{output_prefix}{ext}"
+    os.rename(latest_file, output_file)
+    
     return output_file
 
 
@@ -354,7 +368,7 @@ async def button_click(update: Update, context: ContextTypes.DEFAULT_TYPE):
     try:
         # AVD se download karein (bina cookies ke)
         filename = await asyncio.to_thread(
-            download_with_avd, url, quality_text, user_prefix
+            download_with_avd, url, user_prefix
         )
 
         if not filename or not os.path.exists(filename):
@@ -389,7 +403,6 @@ async def button_click(update: Update, context: ContextTypes.DEFAULT_TYPE):
                         connect_timeout=60,
                     )
             else:
-                # Agar FFmpeg fail ho toh video bhej dein
                 with open(filename, "rb") as video:
                     await query.message.reply_video(
                         video=video,
