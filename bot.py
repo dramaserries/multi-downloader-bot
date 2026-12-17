@@ -42,12 +42,14 @@ def _load_font(size: int, bold: bool = False):
         [
             "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
             "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+            "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf",
             "C:/Windows/Fonts/arialbd.ttf",
         ]
         if bold
         else [
             "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
             "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+            "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
             "C:/Windows/Fonts/arial.ttf",
         ]
     )
@@ -55,15 +57,17 @@ def _load_font(size: int, bold: bool = False):
       if os.path.exists(path):
         return ImageFont.truetype(path, size=size)
     return ImageFont.load_default()
-  except Exception:
+  except Exception as e:
+    print(f"[Font Error] {e}")
     return None
 
 
 def build_banner_image(
     src_path: str = START_IMAGE, dst_path: str = OVERLAY_IMAGE
 ) -> str:
-  """nishu4.jpg ke upar readable dark panel aur bright text draw karke nayi image banata hai."""
+  """nishu4.jpg ke upar dark card aur high-contrast text banata hai."""
   if not os.path.exists(src_path):
+    print(f"[Banner Warning] Image not found: {src_path}")
     return src_path
 
   try:
@@ -72,117 +76,122 @@ def build_banner_image(
     base = Image.open(src_path).convert("RGBA")
     w, h = base.size
 
-    # Dark semi-transparent overlay taaki bright text har area mein clear dikhe
     overlay = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     draw = ImageDraw.Draw(overlay)
 
-    pad_x = max(24, int(w * 0.04))
-    pad_y = max(24, int(h * 0.04))
-    box_top = int(h * 0.44)
+    pad_x = max(20, int(w * 0.035))
+    pad_y = max(20, int(h * 0.035))
+    box_top = int(h * 0.48)
     box_bottom = h - pad_y
 
+    # High-opacity dark card taaki font bilkul clear dikhe
     draw.rounded_rectangle(
         [pad_x, box_top, w - pad_x, box_bottom],
-        radius=max(16, int(w * 0.025)),
-        fill=(10, 12, 20, 195),  # Dark navy-black translucent card
-        outline=(255, 205, 70, 210),  # Subtle gold border
+        radius=max(14, int(w * 0.02)),
+        fill=(8, 10, 18, 215),
+        outline=(255, 212, 59, 240),
         width=max(2, int(w * 0.003)),
     )
 
-    title_font = _load_font(max(22, int(w * 0.036)), bold=True)
-    tagline_font = _load_font(max(16, int(w * 0.023)), bold=False)
-    body_font = _load_font(max(15, int(w * 0.021)), bold=False)
-    cta_font = _load_font(max(16, int(w * 0.022)), bold=True)
+    title_font = _load_font(max(24, int(w * 0.038)), bold=True)
+    sub_font = _load_font(max(16, int(w * 0.024)), bold=True)
+    body_font = _load_font(max(15, int(w * 0.022)), bold=False)
 
-    x_text = pad_x + max(20, int(w * 0.03))
-    y = box_top + max(18, int(h * 0.025))
-    max_width = (w - pad_x) - x_text - max(18, int(w * 0.025))
+    x_left = pad_x + max(18, int(w * 0.03))
+    x_right = w - pad_x - max(18, int(w * 0.03))
+    max_width = max(120, x_right - x_left)
+    y = box_top + max(16, int(h * 0.022))
 
-    def draw_wrapped(text_str, font, fill, y_pos, line_gap=8):
+    def draw_line(text_str, font, fill_rgba, y_pos, gap=8):
+      if y_pos >= box_bottom - 14:
+        return y_pos
       if font is None:
-        draw.text((x_text, y_pos), text_str, fill=fill)
-        return y_pos + 24
+        draw.text((x_left, y_pos), text_str, fill=fill_rgba)
+        return y_pos + 22
+
       words = text_str.split(" ")
       lines = []
-      current = ""
+      cur = ""
       for word in words:
-        test = f"{current} {word}".strip()
+        test = f"{cur} {word}".strip()
         bbox = draw.textbbox((0, 0), test, font=font)
-        if (bbox[2] - bbox[0]) <= max_width or not current:
-          current = test
+        if (bbox[2] - bbox[0]) <= max_width or not cur:
+          cur = test
         else:
-          lines.append(current)
-          current = word
-      if current:
-        lines.append(current)
+          lines.append(cur)
+          cur = word
+      if cur:
+        lines.append(cur)
 
       for line in lines:
-        if y_pos + 24 > box_bottom - 12:
+        if y_pos >= box_bottom - 14:
           break
-        # Light drop shadow for sharp contrast
-        draw.text((x_text + 1, y_pos + 1), line, font=font, fill=(0, 0, 0, 220))
-        draw.text((x_text, y_pos), line, font=font, fill=fill)
+        for dx, dy in ((-1, -1), (1, -1), (-1, 1), (1, 1)):
+          draw.text(
+              (x_left + dx, y_pos + dy),
+              line,
+              font=font,
+              fill=(0, 0, 0, 245),
+          )
+        draw.text((x_left, y_pos), line, font=font, fill=fill_rgba)
         bbox = draw.textbbox((0, 0), line, font=font)
-        y_pos += (bbox[3] - bbox[1]) + line_gap
+        y_pos += max(18, (bbox[3] - bbox[1]) + gap)
       return y_pos
 
-    y = draw_wrapped(
-        "NISHU REEL STUDIO",
-        title_font,
-        (255, 215, 85, 255),
-        y,
-        line_gap=6,
+    # Bright Gold Title + Tagline
+    y = draw_line(
+        "NISHU REEL STUDIO", title_font, (255, 212, 59, 255), y, gap=6
     )
-    y = draw_wrapped(
+    y = draw_line(
         "Your personal HD Reel & Audio studio.",
-        tagline_font,
-        (165, 240, 255, 255),
+        sub_font,
+        (102, 227, 255, 255),
         y,
-        line_gap=10,
+        gap=10,
     )
 
-    # Divider line
-    if y + 12 < box_bottom - 20:
+    if y + 10 < box_bottom - 20:
       draw.line(
-          [(x_text, y), (w - pad_x - max(18, int(w * 0.025)), y)],
-          fill=(255, 255, 255, 80),
+          [(x_left, y), (x_right, y)],
+          fill=(255, 212, 59, 140),
           width=2,
       )
-      y += max(12, int(h * 0.018))
+      y += max(10, int(h * 0.015))
 
-    y = draw_wrapped(
+    y = draw_line(
         "Input: Instagram Reel URL",
         body_font,
         (255, 255, 255, 255),
         y,
-        line_gap=6,
+        gap=6,
     )
-    y = draw_wrapped(
+    y = draw_line(
         "Output: Full HD MP4  |  MP3 Audio",
         body_font,
         (255, 255, 255, 255),
         y,
-        line_gap=6,
+        gap=6,
     )
-    y = draw_wrapped(
+    y = draw_line(
         "Speed: Instant Fetch",
         body_font,
         (255, 255, 255, 255),
         y,
-        line_gap=10,
+        gap=10,
     )
-    draw_wrapped(
+    draw_line(
         "Koi bhi Instagram Reel link bhejein aur format chunein.",
-        cta_font,
-        (130, 255, 175, 255),
+        sub_font,
+        (120, 255, 175, 255),
         y,
-        line_gap=6,
+        gap=6,
     )
 
-    final_img = Image.alpha_composite(base, overlay).convert("RGB")
-    final_img.save(dst_path, quality=92)
+    combined = Image.alpha_composite(base, overlay).convert("RGB")
+    combined.save(dst_path, format="JPEG", quality=92)
     return dst_path
-  except Exception:
+  except Exception as e:
+    print(f"[Banner Error] {e}")
     return src_path
 
 
@@ -196,7 +205,7 @@ def cleanup_temp_files(prefix: str):
 
 
 # ==========================================
-# START COMMAND (TEXT ON TOP OF IMAGE)
+# START COMMAND
 # ==========================================
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
   keyboard = InlineKeyboardMarkup([
