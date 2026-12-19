@@ -268,59 +268,37 @@ async def link_received(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 # ==========================================
-# DOWNLOAD USING AVD (WITH SETUP)
+# DOWNLOAD USING INSTAHARVEST-V2 (NO COOKIES)
 # ==========================================
-def download_with_avd(url: str, output_prefix: str):
-    """agent-video-downloader use karke download karta hai (bina cookies ke)."""
-    
-    # Step 1: AVD agent-setup chalayein (FFmpeg aur deps install karega)
-    try:
-        setup_result = subprocess.run(
-            ["avd", "agent-setup"],
-            capture_output=True,
-            text=True,
-            timeout=120,
+def download_with_instaharvest(url: str, output_prefix: str):
+    """instaharvest-v2 use karke download karta hai (bina cookies ke)."""
+    from instaharvest_v2 import Instagram
+
+    ig = Instagram()
+    post = ig.public.get_post_by_url(url)
+
+    video_url = post.get("video_url")
+    if not video_url:
+        raise Exception("Instagram se video URL nahi mila.")
+
+    output_file = f"{output_prefix}.mp4"
+
+    # Video download karein
+    import requests
+
+    headers = {
+        "User-Agent": (
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
+            " (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
         )
-        if setup_result.returncode != 0:
-            print(f"[AVD Setup Warning] {setup_result.stderr[:200]}")
-    except Exception as e:
-        print(f"[AVD Setup Error] {e}")
-    
-    # Step 2: Download folder set karein (AVD default ./download use karta hai)
-    download_dir = "./download"
-    os.makedirs(download_dir, exist_ok=True)
-    
-    env = os.environ.copy()
-    env["AVD_DOWNLOAD_DIR"] = download_dir
-    
-    # Step 3: avd download command
-    cmd = ["avd", "download", url]
-    
-    result = subprocess.run(
-        cmd,
-        capture_output=True,
-        text=True,
-        timeout=180,
-        env=env,
-    )
-    
-    if result.returncode != 0:
-        error_msg = result.stderr or result.stdout or "Unknown error"
-        raise Exception(f"AVD failed: {error_msg[:200]}")
-    
-    # Step 4: Download folder se latest file dhoondein
-    files = glob.glob(f"{download_dir}/*")
-    if not files:
-        files = glob.glob("*.mp4") + glob.glob("*.webm") + glob.glob("*.mkv")
-    
-    if not files:
-        raise Exception("AVD ne koi file download nahi ki.")
-    
-    latest_file = max(files, key=os.path.getmtime)
-    ext = os.path.splitext(latest_file)[1]
-    output_file = f"{output_prefix}{ext}"
-    os.rename(latest_file, output_file)
-    
+    }
+    response = requests.get(video_url, headers=headers, stream=True, timeout=120)
+    response.raise_for_status()
+
+    with open(output_file, "wb") as f:
+        for chunk in response.iter_content(chunk_size=8192):
+            f.write(chunk)
+
     return output_file
 
 
@@ -378,9 +356,9 @@ async def button_click(update: Update, context: ContextTypes.DEFAULT_TYPE):
     )
 
     try:
-        # AVD se download karein (bina cookies ke)
+        # instaharvest-v2 se download karein (bina cookies ke)
         filename = await asyncio.to_thread(
-            download_with_avd, url, user_prefix
+            download_with_instaharvest, url, user_prefix
         )
 
         if not filename or not os.path.exists(filename):
@@ -397,7 +375,6 @@ async def button_click(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await msg.edit_text("Download Complete! Uploading to Telegram...")
 
         if action == "dl_mp3":
-            # MP3 ke liye FFmpeg se convert karein
             mp3_file = f"{user_prefix}.mp3"
             ffmpeg_cmd = [
                 "ffmpeg", "-y", "-i", filename,
