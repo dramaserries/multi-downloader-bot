@@ -6,17 +6,19 @@ import threading
 import time
 from flask import Flask
 import imageio_ffmpeg
+import requests
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import Application, CallbackQueryHandler, CommandHandler, ContextTypes, MessageHandler, filters
-from qivaryn import QivarynEngine
 
 # FFmpeg Setup
 os.environ["PATH"] += (
     os.pathsep + os.path.dirname(imageio_ffmpeg.get_ffmpeg_exe())
 )
 
-# Yahan apna naya token dalein
+# Yahan apna Telegram Token dalein
 TOKEN = "9103593916:AAF17jAxQMOBBPd3pI5EIizS-yIM1Ow-R-w"
+# Yahan apna Apify API Token dalein
+APIFY_TOKEN = "apify_api_dlgasL8I3de8frE3FuTyjefQXxXWh31E4UJw"
 
 START_IMAGE = "nishu4.jpg"
 OVERLAY_IMAGE = "start_banner_rendered.jpg"
@@ -269,31 +271,64 @@ async def link_received(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 # ==========================================
-# DOWNLOAD USING QIVARYN-ENGINE (NO COOKIES)
+# DOWNLOAD USING APIFY (NO COOKIES, NO LOGIN)
 # ==========================================
-def download_with_qivaryn(url: str, output_prefix: str):
-    """qivaryn-engine use karke download karta hai (bina cookies ke)."""
+def download_with_apify(url: str, output_prefix: str):
+    """Apify Instagram Downloader API use karke download karta hai."""
     
-    output_dir = "./downloads"
-    os.makedirs(output_dir, exist_ok=True)
-    
-    engine = QivarynEngine(
-        output_dir=output_dir,
-        db_path="./qivaryn_state.db",
+    # Sahi actor ID (aapke screenshot wala)
+    api_url = (
+        "https://api.apify.com/v2/acts/"
+        "instagram-data-api~instagram-video-downloader"
+        "/run-sync-get-dataset-items"
     )
     
-    # Single reel download karein
-    engine.download_single(url, force=True)
+    headers = {
+        "Authorization": f"Bearer {APIFY_TOKEN}",
+        "Content-Type": "application/json",
+    }
     
-    # Download folder se latest file dhoondein
-    files = glob.glob(f"{output_dir}/*")
-    if not files:
-        raise Exception("Qivaryn ne koi file download nahi ki.")
+    # Is actor ka input format: "urls" (list)
+    payload = {
+        "urls": [url],
+    }
     
-    latest_file = max(files, key=os.path.getmtime)
-    ext = os.path.splitext(latest_file)[1]
-    output_file = f"{output_prefix}{ext}"
-    os.rename(latest_file, output_file)
+    response = requests.post(
+        api_url,
+        headers=headers,
+        json=payload,
+        timeout=180,
+    )
+    response.raise_for_status()
+    
+    data = response.json()
+    
+    if not data or not isinstance(data, list) or len(data) == 0:
+        raise Exception("Apify se koi data nahi mila.")
+    
+    item = data[0]
+    
+    # Actor ke output mein download link dhoondein
+    video_url = (
+        item.get("download_url")
+        or item.get("video_url")
+        or item.get("url")
+        or item.get("media_url")
+    )
+    
+    if not video_url:
+        # Agar direct link nahi mila, toh poora item print karein debugging ke liye
+        raise Exception(f"Apify se video URL nahi mila. Data: {str(item)[:200]}")
+    
+    # Video download karein
+    output_file = f"{output_prefix}.mp4"
+    
+    video_response = requests.get(video_url, stream=True, timeout=120)
+    video_response.raise_for_status()
+    
+    with open(output_file, "wb") as f:
+        for chunk in video_response.iter_content(chunk_size=8192):
+            f.write(chunk)
     
     return output_file
 
@@ -352,9 +387,9 @@ async def button_click(update: Update, context: ContextTypes.DEFAULT_TYPE):
     )
 
     try:
-        # Qivaryn se download karein (bina cookies ke)
+        # Apify se download karein (bina cookies ke)
         filename = await asyncio.to_thread(
-            download_with_qivaryn, url, user_prefix
+            download_with_apify, url, user_prefix
         )
 
         if not filename or not os.path.exists(filename):
@@ -422,6 +457,13 @@ async def button_click(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 # ==========================================
+# ERROR HANDLER (FIX FOR "No error handlers")
+# ==========================================
+async def error_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    print(f"[Error] {context.error}")
+
+
+# ==========================================
 # MAIN
 # ==========================================
 def main():
@@ -438,6 +480,7 @@ def main():
         MessageHandler(filters.TEXT & ~filters.COMMAND, link_received)
     )
     application.add_handler(CallbackQueryHandler(button_click))
+    application.add_error_handler(error_handler)
     application.run_polling(drop_pending_updates=True)
 
 
