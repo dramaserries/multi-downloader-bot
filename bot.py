@@ -8,6 +8,7 @@ from flask import Flask
 import imageio_ffmpeg
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import Application, CallbackQueryHandler, CommandHandler, ContextTypes, MessageHandler, filters
+from qivaryn import QivarynEngine
 
 # FFmpeg Setup
 os.environ["PATH"] += (
@@ -268,37 +269,32 @@ async def link_received(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 # ==========================================
-# DOWNLOAD USING INSTAHARVEST-V2 (NO COOKIES)
+# DOWNLOAD USING QIVARYN-ENGINE (NO COOKIES)
 # ==========================================
-def download_with_instaharvest(url: str, output_prefix: str):
-    """instaharvest-v2 use karke download karta hai (bina cookies ke)."""
-    from instaharvest_v2 import Instagram
-
-    ig = Instagram()
-    post = ig.public.get_post_by_url(url)
-
-    video_url = post.get("video_url")
-    if not video_url:
-        raise Exception("Instagram se video URL nahi mila.")
-
-    output_file = f"{output_prefix}.mp4"
-
-    # Video download karein
-    import requests
-
-    headers = {
-        "User-Agent": (
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"
-            " (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-        )
-    }
-    response = requests.get(video_url, headers=headers, stream=True, timeout=120)
-    response.raise_for_status()
-
-    with open(output_file, "wb") as f:
-        for chunk in response.iter_content(chunk_size=8192):
-            f.write(chunk)
-
+def download_with_qivaryn(url: str, output_prefix: str):
+    """qivaryn-engine use karke download karta hai (bina cookies ke)."""
+    
+    output_dir = "./downloads"
+    os.makedirs(output_dir, exist_ok=True)
+    
+    engine = QivarynEngine(
+        output_dir=output_dir,
+        db_path="./qivaryn_state.db",
+    )
+    
+    # Single reel download karein
+    engine.download_single(url, force=True)
+    
+    # Download folder se latest file dhoondein
+    files = glob.glob(f"{output_dir}/*")
+    if not files:
+        raise Exception("Qivaryn ne koi file download nahi ki.")
+    
+    latest_file = max(files, key=os.path.getmtime)
+    ext = os.path.splitext(latest_file)[1]
+    output_file = f"{output_prefix}{ext}"
+    os.rename(latest_file, output_file)
+    
     return output_file
 
 
@@ -356,9 +352,9 @@ async def button_click(update: Update, context: ContextTypes.DEFAULT_TYPE):
     )
 
     try:
-        # instaharvest-v2 se download karein (bina cookies ke)
+        # Qivaryn se download karein (bina cookies ke)
         filename = await asyncio.to_thread(
-            download_with_instaharvest, url, user_prefix
+            download_with_qivaryn, url, user_prefix
         )
 
         if not filename or not os.path.exists(filename):
