@@ -2,5 +2,5 @@ python-telegram-bot
 flask
 requests
 imageio-ffmpeg
-instaharvest-v2
+qivaryn-engine
 Pillow
