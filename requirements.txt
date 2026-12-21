@@ -1,6 +1,5 @@
 python-telegram-bot
 flask
-requests
 imageio-ffmpeg
 Pillow
-instaharvest-v2
+agent-video-downloader
