@@ -4,10 +4,12 @@ import os
 import subprocess
 import threading
 import time
+import requests
 from flask import Flask
 import imageio_ffmpeg
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import Application, CallbackQueryHandler, CommandHandler, ContextTypes, MessageHandler, filters
+from instaharvest_v2 import Instagram
 
 # FFmpeg Setup
 os.environ["PATH"] += (
@@ -15,7 +17,6 @@ os.environ["PATH"] += (
 )
 
 # ==========================================
-# TOKENS FROM ENVIRONMENT VARIABLES
 # Yahan apna Telegram Token dalein
 TOKEN = "9103593916:AAF17jAxQMOBBPd3pI5EIizS-yIM1Ow-R-w"
 # Yahan apna Apify API Token dalein
@@ -260,7 +261,7 @@ async def link_received(update: Update, context: ContextTypes.DEFAULT_TYPE):
         ],
         [
             InlineKeyboardButton("360p (Small Size)", callback_data="dl_360"),
-            InlineKeyboardButton("Audio (MP3)", callback_data="dl_3"),
+            InlineKeyboardButton("Audio (MP3)", callback_data="dl_mp3"),
         ],
     ]
     reply_markup = InlineKeyboardMarkup(keyboard)
@@ -272,43 +273,32 @@ async def link_received(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 # ==========================================
-# DOWNLOAD USING AVD
+# DOWNLOAD USING INSTAHARVEST-V2 (NO LOGIN, NO COOKIES)
 # ==========================================
-def download_with_avd(url: str, output_prefix: str):
-    """agent-video-downloader use karke download karta hai."""
+def download_with_instaharvest(url: str, output_prefix: str):
+    """instaharvest-v2 use karke download karta hai (anonymous)."""
 
-    download_dir = "./avd_download"
-    os.makedirs(download_dir, exist_ok=True)
+    print(f"[DEBUG] Starting instaharvest-v2 download...")
+    ig = Instagram.anonymous(unlimited=True)
 
-    env = os.environ.copy()
-    env["AVD_DOWNLOAD_DIR"] = download_dir
-    # PATH mein avd add karein
-    env["PATH"] = env.get("PATH", "") + ":/root/.local/bin"
+    post = ig.public.get_post_by_url(url)
 
-    # avd command use karein (python -m avd nahi)
-    cmd = ["avd", "download", url]
+    if not post:
+        raise Exception("instaharvest-v2 se post data nahi mila.")
 
-    print(f"[DEBUG] Running AVD: {' '.join(cmd)}")
-    result = subprocess.run(
-        cmd,
-        capture_output=True,
-        text=True,
-        timeout=180,
-        env=env,
-    )
+    video_url = post.get("video_url")
+    if not video_url:
+        raise Exception(f"instaharvest-v2 se video URL nahi mila. Data: {str(post)[:200]}")
 
-    if result.returncode != 0:
-        error_msg = result.stderr or result.stdout or "Unknown error"
-        raise Exception(f"AVD failed: {error_msg[:200]}")
+    print(f"[DEBUG] Got video URL, downloading...")
+    output_file = f"{output_prefix}.mp4"
 
-    files = glob.glob(f"{download_dir}/*")
-    if not files:
-        raise Exception("AVD ne koi file download nahi ki.")
+    video_response = requests.get(video_url, stream=True, timeout=120)
+    video_response.raise_for_status()
 
-    latest_file = max(files, key=os.path.getmtime)
-    ext = os.path.splitext(latest_file)[1]
-    output_file = f"{output_prefix}{ext}"
-    os.rename(latest_file, output_file)
+    with open(output_file, "wb") as f:
+        for chunk in video_response.iter_content(chunk_size=8192):
+            f.write(chunk)
 
     return output_file
 
@@ -368,7 +358,7 @@ async def button_click(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     try:
         filename = await asyncio.to_thread(
-            download_with_avd, url, user_prefix
+            download_with_instaharvest, url, user_prefix
         )
 
         if not filename or not os.path.exists(filename):
