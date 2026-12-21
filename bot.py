@@ -16,10 +16,11 @@ os.environ["PATH"] += (
 )
 
 # ==========================================
-# TOKENS FROM ENVIRONMENT VARIABLES
-# ==========================================
-TOKEN = os.environ.get("9103593916:AAF17jAxQMOBBPd3pI5EIizS-yIM1Ow-R-w")
-APIFY_TOKEN = os.environ.get("apify_api_dlgasL8I3de8frE3FuTyjefQXxXWh31E4UJw")
+# Yahan apna Telegram Token dalein
+TOKEN = "9103593916:AAF17jAxQMOBBPd3pI5EIizS-yIM1Ow-R-w"
+# Yahan apna Apify API Token dalein
+APIFY_TOKEN = "apify_api_dlgasL8I3de8frE3FuTyjefQXxXWh31E4UJw"
+
 
 START_IMAGE = "nishu4.jpg"
 OVERLAY_IMAGE = "start_banner_rendered.jpg"
