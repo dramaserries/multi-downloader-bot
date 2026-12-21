@@ -19,7 +19,7 @@ os.environ["PATH"] += (
 # Yahan apna Telegram Token dalein
 TOKEN = "9103593916:AAF17jAxQMOBBPd3pI5EIizS-yIM1Ow-R-w"
 # Yahan apna Apify API Token dalein
-APIFY_TOKEN = "apify_api_dlgasL8I3de8frE3FuTyjefQXxXWh31E4UJw"
+APIFY_TOKEN = "apify_api_H38drW4WzMSO5AgGaBq6nUIuG5VOqf1EbPyp"
 
 START_IMAGE = "nishu4.jpg"
 OVERLAY_IMAGE = "start_banner_rendered.jpg"
@@ -272,21 +272,19 @@ async def link_received(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 # ==========================================
-# DOWNLOAD USING AVD (agent-video-downloader)
+# DOWNLOAD USING AVD (python -m avd)
 # ==========================================
 def download_with_avd(url: str, output_prefix: str):
-    """agent-video-downloader use karke download karta hai (fallback chain ke saath)."""
+    """agent-video-downloader use karke download karta hai."""
 
-    # AVD ka default download folder
     download_dir = "./avd_download"
     os.makedirs(download_dir, exist_ok=True)
 
-    # Environment variable set karein taaki AVD yahan download kare
     env = os.environ.copy()
     env["AVD_DOWNLOAD_DIR"] = download_dir
 
-    # avd download command (bina -o option ke)
-    cmd = ["avd", "download", url]
+    # avd command ki jagah python -m avd use karein
+    cmd = ["python", "-m", "avd", "download", url]
 
     print(f"[DEBUG] Running AVD: {' '.join(cmd)}")
     result = subprocess.run(
@@ -301,7 +299,6 @@ def download_with_avd(url: str, output_prefix: str):
         error_msg = result.stderr or result.stdout or "Unknown error"
         raise Exception(f"AVD failed: {error_msg[:200]}")
 
-    # Download folder se latest file dhoondein
     files = glob.glob(f"{download_dir}/*")
     if not files:
         raise Exception("AVD ne koi file download nahi ki.")
