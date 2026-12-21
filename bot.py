@@ -4,7 +4,6 @@ import os
 import subprocess
 import threading
 import time
-import requests
 from flask import Flask
 import imageio_ffmpeg
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
@@ -16,11 +15,11 @@ os.environ["PATH"] += (
 )
 
 # ==========================================
+# TOKENS FROM ENVIRONMENT VARIABLES
 # Yahan apna Telegram Token dalein
 TOKEN = "9103593916:AAF17jAxQMOBBPd3pI5EIizS-yIM1Ow-R-w"
 # Yahan apna Apify API Token dalein
 APIFY_TOKEN = "apify_api_dlgasL8I3de8frE3FuTyjefQXxXWh31E4UJw"
-
 
 START_IMAGE = "nishu4.jpg"
 OVERLAY_IMAGE = "start_banner_rendered.jpg"
@@ -273,87 +272,46 @@ async def link_received(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 # ==========================================
-# DOWNLOAD USING APIFY (WITH RETRY + BACKOFF)
+# DOWNLOAD USING AVD (agent-video-downloader)
 # ==========================================
-def download_with_apify(url: str, output_prefix: str):
-    """Apify Instagram Downloader API use karke download karta hai (retry ke saath)."""
+def download_with_avd(url: str, output_prefix: str):
+    """agent-video-downloader use karke download karta hai (fallback chain ke saath)."""
 
-    api_url = (
-        "https://api.apify.com/v2/acts/"
-        "instagram-data-api~instagram-video-downloader"
-        "/run-sync-get-dataset-items"
+    # AVD ka default download folder
+    download_dir = "./avd_download"
+    os.makedirs(download_dir, exist_ok=True)
+
+    # Environment variable set karein taaki AVD yahan download kare
+    env = os.environ.copy()
+    env["AVD_DOWNLOAD_DIR"] = download_dir
+
+    # avd download command (bina -o option ke)
+    cmd = ["avd", "download", url]
+
+    print(f"[DEBUG] Running AVD: {' '.join(cmd)}")
+    result = subprocess.run(
+        cmd,
+        capture_output=True,
+        text=True,
+        timeout=180,
+        env=env,
     )
 
-    headers = {
-        "Authorization": f"Bearer {APIFY_TOKEN}",
-        "Content-Type": "application/json",
-    }
+    if result.returncode != 0:
+        error_msg = result.stderr or result.stdout or "Unknown error"
+        raise Exception(f"AVD failed: {error_msg[:200]}")
 
-    payload = {"urls": [url]}
+    # Download folder se latest file dhoondein
+    files = glob.glob(f"{download_dir}/*")
+    if not files:
+        raise Exception("AVD ne koi file download nahi ki.")
 
-    last_error = None
-    for attempt in range(3):
-        try:
-            print(f"[DEBUG] Apify attempt {attempt + 1}...")
-            response = requests.post(
-                api_url,
-                headers=headers,
-                json=payload,
-                timeout=180,
-            )
+    latest_file = max(files, key=os.path.getmtime)
+    ext = os.path.splitext(latest_file)[1]
+    output_file = f"{output_prefix}{ext}"
+    os.rename(latest_file, output_file)
 
-            if response.status_code == 429:
-                wait = 30 * (attempt + 1)
-                print(f"[DEBUG] 429 rate limit, waiting {wait}s...")
-                time.sleep(wait)
-                last_error = "Instagram rate limit (429). Please try again after some time."
-                continue
-
-            response.raise_for_status()
-            data = response.json()
-
-            if not data or not isinstance(data, list) or len(data) == 0:
-                raise Exception("Apify se koi data nahi mila.")
-
-            item = data[0]
-            video_url = (
-                item.get("download_url")
-                or item.get("video_url")
-                or item.get("url")
-                or item.get("media_url")
-            )
-
-            if not video_url:
-                raise Exception(
-                    f"Apify se video URL nahi mila. Data: {str(item)[:200]}"
-                )
-
-            output_file = f"{output_prefix}.mp4"
-            video_response = requests.get(video_url, stream=True, timeout=120)
-            video_response.raise_for_status()
-
-            with open(output_file, "wb") as f:
-                for chunk in video_response.iter_content(chunk_size=8192):
-                    f.write(chunk)
-
-            return output_file
-
-        except requests.exceptions.HTTPError as e:
-            last_error = str(e)
-            if e.response.status_code == 429:
-                wait = 30 * (attempt + 1)
-                print(f"[DEBUG] 429 rate limit, waiting {wait}s...")
-                time.sleep(wait)
-                continue
-            else:
-                break
-        except Exception as e:
-            last_error = str(e)
-            print(f"[DEBUG] Attempt {attempt + 1} failed: {e}")
-            if attempt < 2:
-                time.sleep(10)
-
-    raise Exception(f"Apify download failed after retries: {last_error}")
+    return output_file
 
 
 # ==========================================
@@ -411,7 +369,7 @@ async def button_click(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     try:
         filename = await asyncio.to_thread(
-            download_with_apify, url, user_prefix
+            download_with_avd, url, user_prefix
         )
 
         if not filename or not os.path.exists(filename):
