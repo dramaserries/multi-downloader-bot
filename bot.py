@@ -2,14 +2,13 @@ import asyncio
 import glob
 import os
 import subprocess
+import sys
 import threading
 import time
-import requests
 from flask import Flask
 import imageio_ffmpeg
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import Application, CallbackQueryHandler, CommandHandler, ContextTypes, MessageHandler, filters
-from instaharvest_v2 import Instagram
 
 # FFmpeg Setup
 os.environ["PATH"] += (
@@ -271,49 +270,54 @@ async def link_received(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 # ==========================================
-# DOWNLOAD USING INSTAHARVEST-V2 (VIDEO + PHOTO)
+# DOWNLOAD USING AVD (DIRECT PYTHON MODULE)
 # ==========================================
-def download_with_instaharvest(url: str, output_prefix: str):
-    """instaharvest-v2 use karke download karta hai (video ya photo)."""
+def download_with_avd(url: str, output_prefix: str):
+    """agent-video-downloader use karke download karta hai (direct module call)."""
 
-    print(f"[DEBUG] Starting instaharvest-v2 download...")
-    ig = Instagram.anonymous(unlimited=True)
+    download_dir = "./avd_download"
+    os.makedirs(download_dir, exist_ok=True)
 
-    post = ig.public.get_post_by_url(url)
+    env = os.environ.copy()
+    env["AVD_DOWNLOAD_DIR"] = download_dir
 
-    if not post:
-        raise Exception("instaharvest-v2 se post data nahi mila.")
+    # Python module ke through avd chalayein (permission error se bachne ke liye)
+    cmd = [
+        sys.executable,
+        "-c",
+        (
+            "import sys; "
+            "from agent_video_downloader.cli import main; "
+            "sys.argv = ['avd', 'download', "
+            f"'{url}'"
+            "]; "
+            "main()"
+        ),
+    ]
 
-    # Pehle video_url try karein (Reels/Videos ke liye)
-    video_url = post.get("video_url")
-
-    if video_url:
-        print(f"[DEBUG] Got video URL, downloading...")
-        output_file = f"{output_prefix}.mp4"
-        media_response = requests.get(video_url, stream=True, timeout=120)
-        media_response.raise_for_status()
-        with open(output_file, "wb") as f:
-            for chunk in media_response.iter_content(chunk_size=8192):
-                f.write(chunk)
-        return output_file
-
-    # Agar video_url nahi hai, toh images array check karein (Photo posts)
-    images = post.get("images", [])
-    if images and len(images) > 0:
-        image_url = images[0].get("url")
-        if image_url:
-            print(f"[DEBUG] Got image URL, downloading...")
-            output_file = f"{output_prefix}.jpg"
-            media_response = requests.get(image_url, stream=True, timeout=120)
-            media_response.raise_for_status()
-            with open(output_file, "wb") as f:
-                for chunk in media_response.iter_content(chunk_size=8192):
-                    f.write(chunk)
-            return output_file
-
-    raise Exception(
-        f"instaharvest-v2 se koi media URL nahi mila. Data: {str(post)[:200]}"
+    print(f"[DEBUG] Running AVD via Python: {cmd}")
+    result = subprocess.run(
+        cmd,
+        capture_output=True,
+        text=True,
+        timeout=180,
+        env=env,
     )
+
+    if result.returncode != 0:
+        error_msg = result.stderr or result.stdout or "Unknown error"
+        raise Exception(f"AVD failed: {error_msg[:200]}")
+
+    files = glob.glob(f"{download_dir}/*")
+    if not files:
+        raise Exception("AVD ne koi file download nahi ki.")
+
+    latest_file = max(files, key=os.path.getmtime)
+    ext = os.path.splitext(latest_file)[1]
+    output_file = f"{output_prefix}{ext}"
+    os.rename(latest_file, output_file)
+
+    return output_file
 
 
 # ==========================================
@@ -371,7 +375,7 @@ async def button_click(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     try:
         filename = await asyncio.to_thread(
-            download_with_instaharvest, url, user_prefix
+            download_with_avd, url, user_prefix
         )
 
         if not filename or not os.path.exists(filename):
@@ -411,15 +415,6 @@ async def button_click(update: Update, context: ContextTypes.DEFAULT_TYPE):
                         caption="Audio extraction failed, sending video instead.",
                         supports_streaming=True,
                     )
-        elif filename.endswith(".jpg") or filename.endswith(".png"):
-            with open(filename, "rb") as photo:
-                await query.message.reply_photo(
-                    photo=photo,
-                    caption="Photo Downloaded Successfully!",
-                    read_timeout=120,
-                    write_timeout=120,
-                    connect_timeout=60,
-                )
         else:
             with open(filename, "rb") as video:
                 await query.message.reply_video(
