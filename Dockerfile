@@ -10,8 +10,8 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-# AVD setup (auto-installs ffmpeg, deps)
-RUN avd agent-setup
+# python -m avd use karein, avd nahi
+RUN python -m avd agent-setup
 
 COPY . .
 
