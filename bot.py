@@ -260,7 +260,7 @@ async def link_received(update: Update, context: ContextTypes.DEFAULT_TYPE):
         ],
         [
             InlineKeyboardButton("360p (Small Size)", callback_data="dl_360"),
-            InlineKeyboardButton("Audio (MP3)", callback_data="dl_mp3"),
+            InlineKeyboardButton("Audio (MP3)", callback_data="dl_3"),
         ],
     ]
     reply_markup = InlineKeyboardMarkup(keyboard)
@@ -272,7 +272,7 @@ async def link_received(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 # ==========================================
-# DOWNLOAD USING AVD (python -m avd)
+# DOWNLOAD USING AVD
 # ==========================================
 def download_with_avd(url: str, output_prefix: str):
     """agent-video-downloader use karke download karta hai."""
@@ -282,9 +282,11 @@ def download_with_avd(url: str, output_prefix: str):
 
     env = os.environ.copy()
     env["AVD_DOWNLOAD_DIR"] = download_dir
+    # PATH mein avd add karein
+    env["PATH"] = env.get("PATH", "") + ":/root/.local/bin"
 
-    # avd command ki jagah python -m avd use karein
-    cmd = ["python", "-m", "avd", "download", url]
+    # avd command use karein (python -m avd nahi)
+    cmd = ["avd", "download", url]
 
     print(f"[DEBUG] Running AVD: {' '.join(cmd)}")
     result = subprocess.run(
