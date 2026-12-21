@@ -15,8 +15,8 @@ os.environ["PATH"] += (
     os.pathsep + os.path.dirname(imageio_ffmpeg.get_ffmpeg_exe())
 )
 
-# ==========================================
-# Yahan apna Telegram Token dalein
+# Yahan apna Apify API Token dalein
+APIFY_TOKEN = "apify_api_H38drW4WzMSO5AgGaBq6nUIuG5VOqf1EbPyp"# Yahan apna Telegram Token dalein
 TOKEN = "9103593916:AAF17jAxQMOBBPd3pI5EIizS-yIM1Ow-R-w"
 
 START_IMAGE = "nishu4.jpg"
@@ -270,10 +270,10 @@ async def link_received(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 # ==========================================
-# DOWNLOAD USING AVD (python -m agent_video_downloader)
+# DOWNLOAD USING AVD (python -m avd)
 # ==========================================
 def download_with_avd(url: str, output_prefix: str):
-    """agent-video-downloader use karke download karta hai."""
+    """agent-video-downloader use karke download karta hai (python -m avd)."""
 
     download_dir = "./avd_download"
     os.makedirs(download_dir, exist_ok=True)
@@ -282,8 +282,8 @@ def download_with_avd(url: str, output_prefix: str):
     env["AVD_DOWNLOAD_DIR"] = download_dir
     env["PATH"] = env.get("PATH", "") + ":/root/.local/bin"
 
-    # python -m agent_video_downloader use karein
-    cmd = [sys.executable, "-m", "agent_video_downloader", "download", url]
+    # Sahi module name: python -m avd
+    cmd = [sys.executable, "-m", "avd", "download", url]
 
     print(f"[DEBUG] Running AVD: {' '.join(cmd)}")
     result = subprocess.run(
