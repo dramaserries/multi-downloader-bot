@@ -4,9 +4,9 @@ import os
 import subprocess
 import threading
 import time
+import requests
 from flask import Flask
 import imageio_ffmpeg
-import requests
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import Application, CallbackQueryHandler, CommandHandler, ContextTypes, MessageHandler, filters
 
@@ -15,10 +15,11 @@ os.environ["PATH"] += (
     os.pathsep + os.path.dirname(imageio_ffmpeg.get_ffmpeg_exe())
 )
 
-# Yahan apna Telegram Token dalein
-TOKEN = "9103593916:AAF17jAxQMOBBPd3pI5EIizS-yIM1Ow-R-w"
-# Yahan apna Apify API Token dalein
-APIFY_TOKEN = "apify_api_dlgasL8I3de8frE3FuTyjefQXxXWh31E4UJw"
+# ==========================================
+# TOKENS FROM ENVIRONMENT VARIABLES
+# ==========================================
+TOKEN = os.environ.get("9103593916:AAF17jAxQMOBBPd3pI5EIizS-yIM1Ow-R-w")
+APIFY_TOKEN = os.environ.get("apify_api_dlgasL8I3de8frE3FuTyjefQXxXWh31E4UJw")
 
 START_IMAGE = "nishu4.jpg"
 OVERLAY_IMAGE = "start_banner_rendered.jpg"
@@ -271,66 +272,87 @@ async def link_received(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 # ==========================================
-# DOWNLOAD USING APIFY (NO COOKIES, NO LOGIN)
+# DOWNLOAD USING APIFY (WITH RETRY + BACKOFF)
 # ==========================================
 def download_with_apify(url: str, output_prefix: str):
-    """Apify Instagram Downloader API use karke download karta hai."""
-    
-    # Sahi actor ID (aapke screenshot wala)
+    """Apify Instagram Downloader API use karke download karta hai (retry ke saath)."""
+
     api_url = (
         "https://api.apify.com/v2/acts/"
         "instagram-data-api~instagram-video-downloader"
         "/run-sync-get-dataset-items"
     )
-    
+
     headers = {
         "Authorization": f"Bearer {APIFY_TOKEN}",
         "Content-Type": "application/json",
     }
-    
-    # Is actor ka input format: "urls" (list)
-    payload = {
-        "urls": [url],
-    }
-    
-    response = requests.post(
-        api_url,
-        headers=headers,
-        json=payload,
-        timeout=180,
-    )
-    response.raise_for_status()
-    
-    data = response.json()
-    
-    if not data or not isinstance(data, list) or len(data) == 0:
-        raise Exception("Apify se koi data nahi mila.")
-    
-    item = data[0]
-    
-    # Actor ke output mein download link dhoondein
-    video_url = (
-        item.get("download_url")
-        or item.get("video_url")
-        or item.get("url")
-        or item.get("media_url")
-    )
-    
-    if not video_url:
-        # Agar direct link nahi mila, toh poora item print karein debugging ke liye
-        raise Exception(f"Apify se video URL nahi mila. Data: {str(item)[:200]}")
-    
-    # Video download karein
-    output_file = f"{output_prefix}.mp4"
-    
-    video_response = requests.get(video_url, stream=True, timeout=120)
-    video_response.raise_for_status()
-    
-    with open(output_file, "wb") as f:
-        for chunk in video_response.iter_content(chunk_size=8192):
-            f.write(chunk)
-    
-    return output_file
+
+    payload = {"urls": [url]}
+
+    last_error = None
+    for attempt in range(3):
+        try:
+            print(f"[DEBUG] Apify attempt {attempt + 1}...")
+            response = requests.post(
+                api_url,
+                headers=headers,
+                json=payload,
+                timeout=180,
+            )
+
+            if response.status_code == 429:
+                wait = 30 * (attempt + 1)
+                print(f"[DEBUG] 429 rate limit, waiting {wait}s...")
+                time.sleep(wait)
+                last_error = "Instagram rate limit (429). Please try again after some time."
+                continue
+
+            response.raise_for_status()
+            data = response.json()
+
+            if not data or not isinstance(data, list) or len(data) == 0:
+                raise Exception("Apify se koi data nahi mila.")
+
+            item = data[0]
+            video_url = (
+                item.get("download_url")
+                or item.get("video_url")
+                or item.get("url")
+                or item.get("media_url")
+            )
+
+            if not video_url:
+                raise Exception(
+                    f"Apify se video URL nahi mila. Data: {str(item)[:200]}"
+                )
+
+            output_file = f"{output_prefix}.mp4"
+            video_response = requests.get(video_url, stream=True, timeout=120)
+            video_response.raise_for_status()
+
+            with open(output_file, "wb") as f:
+                for chunk in video_response.iter_content(chunk_size=8192):
+                    f.write(chunk)
+
+            return output_file
+
+        except requests.exceptions.HTTPError as e:
+            last_error = str(e)
+            if e.response.status_code == 429:
+                wait = 30 * (attempt + 1)
+                print(f"[DEBUG] 429 rate limit, waiting {wait}s...")
+                time.sleep(wait)
+                continue
+            else:
+                break
+        except Exception as e:
+            last_error = str(e)
+            print(f"[DEBUG] Attempt {attempt + 1} failed: {e}")
+            if attempt < 2:
+                time.sleep(10)
+
+    raise Exception(f"Apify download failed after retries: {last_error}")
 
 
 # ==========================================
@@ -387,7 +409,6 @@ async def button_click(update: Update, context: ContextTypes.DEFAULT_TYPE):
     )
 
     try:
-        # Apify se download karein (bina cookies ke)
         filename = await asyncio.to_thread(
             download_with_apify, url, user_prefix
         )
@@ -457,7 +478,7 @@ async def button_click(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 # ==========================================
-# ERROR HANDLER (FIX FOR "No error handlers")
+# ERROR HANDLER
 # ==========================================
 async def error_handler(update: Update, context: ContextTypes.DEFAULT_TYPE):
     print(f"[Error] {context.error}")
