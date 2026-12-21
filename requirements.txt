@@ -1,6 +1,5 @@
 python-telegram-bot
 flask
-requests
 imageio-ffmpeg
-qivaryn-engine
 Pillow
+agent-video-downloader
