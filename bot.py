@@ -19,8 +19,6 @@ os.environ["PATH"] += (
 # ==========================================
 # Yahan apna Telegram Token dalein
 TOKEN = "9103593916:AAF17jAxQMOBBPd3pI5EIizS-yIM1Ow-R-w"
-# Yahan apna Apify API Token dalein
-APIFY_TOKEN = "apify_api_H38drW4WzMSO5AgGaBq6nUIuG5VOqf1EbPyp"
 
 START_IMAGE = "nishu4.jpg"
 OVERLAY_IMAGE = "start_banner_rendered.jpg"
@@ -273,10 +271,10 @@ async def link_received(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 # ==========================================
-# DOWNLOAD USING INSTAHARVEST-V2 (NO LOGIN, NO COOKIES)
+# DOWNLOAD USING INSTAHARVEST-V2 (VIDEO + PHOTO)
 # ==========================================
 def download_with_instaharvest(url: str, output_prefix: str):
-    """instaharvest-v2 use karke download karta hai (anonymous)."""
+    """instaharvest-v2 use karke download karta hai (video ya photo)."""
 
     print(f"[DEBUG] Starting instaharvest-v2 download...")
     ig = Instagram.anonymous(unlimited=True)
@@ -286,21 +284,36 @@ def download_with_instaharvest(url: str, output_prefix: str):
     if not post:
         raise Exception("instaharvest-v2 se post data nahi mila.")
 
+    # Pehle video_url try karein (Reels/Videos ke liye)
     video_url = post.get("video_url")
-    if not video_url:
-        raise Exception(f"instaharvest-v2 se video URL nahi mila. Data: {str(post)[:200]}")
 
-    print(f"[DEBUG] Got video URL, downloading...")
-    output_file = f"{output_prefix}.mp4"
+    if video_url:
+        print(f"[DEBUG] Got video URL, downloading...")
+        output_file = f"{output_prefix}.mp4"
+        media_response = requests.get(video_url, stream=True, timeout=120)
+        media_response.raise_for_status()
+        with open(output_file, "wb") as f:
+            for chunk in media_response.iter_content(chunk_size=8192):
+                f.write(chunk)
+        return output_file
 
-    video_response = requests.get(video_url, stream=True, timeout=120)
-    video_response.raise_for_status()
+    # Agar video_url nahi hai, toh images array check karein (Photo posts)
+    images = post.get("images", [])
+    if images and len(images) > 0:
+        image_url = images[0].get("url")
+        if image_url:
+            print(f"[DEBUG] Got image URL, downloading...")
+            output_file = f"{output_prefix}.jpg"
+            media_response = requests.get(image_url, stream=True, timeout=120)
+            media_response.raise_for_status()
+            with open(output_file, "wb") as f:
+                for chunk in media_response.iter_content(chunk_size=8192):
+                    f.write(chunk)
+            return output_file
 
-    with open(output_file, "wb") as f:
-        for chunk in video_response.iter_content(chunk_size=8192):
-            f.write(chunk)
-
-    return output_file
+    raise Exception(
+        f"instaharvest-v2 se koi media URL nahi mila. Data: {str(post)[:200]}"
+    )
 
 
 # ==========================================
@@ -398,6 +411,15 @@ async def button_click(update: Update, context: ContextTypes.DEFAULT_TYPE):
                         caption="Audio extraction failed, sending video instead.",
                         supports_streaming=True,
                     )
+        elif filename.endswith(".jpg") or filename.endswith(".png"):
+            with open(filename, "rb") as photo:
+                await query.message.reply_photo(
+                    photo=photo,
+                    caption="Photo Downloaded Successfully!",
+                    read_timeout=120,
+                    write_timeout=120,
+                    connect_timeout=60,
+                )
         else:
             with open(filename, "rb") as video:
                 await query.message.reply_video(
