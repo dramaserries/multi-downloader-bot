@@ -270,32 +270,22 @@ async def link_received(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 # ==========================================
-# DOWNLOAD USING AVD (DIRECT PYTHON MODULE)
+# DOWNLOAD USING AVD (python -m agent_video_downloader)
 # ==========================================
 def download_with_avd(url: str, output_prefix: str):
-    """agent-video-downloader use karke download karta hai (direct module call)."""
+    """agent-video-downloader use karke download karta hai."""
 
     download_dir = "./avd_download"
     os.makedirs(download_dir, exist_ok=True)
 
     env = os.environ.copy()
     env["AVD_DOWNLOAD_DIR"] = download_dir
+    env["PATH"] = env.get("PATH", "") + ":/root/.local/bin"
 
-    # Python module ke through avd chalayein (permission error se bachne ke liye)
-    cmd = [
-        sys.executable,
-        "-c",
-        (
-            "import sys; "
-            "from agent_video_downloader.cli import main; "
-            "sys.argv = ['avd', 'download', "
-            f"'{url}'"
-            "]; "
-            "main()"
-        ),
-    ]
+    # python -m agent_video_downloader use karein
+    cmd = [sys.executable, "-m", "agent_video_downloader", "download", url]
 
-    print(f"[DEBUG] Running AVD via Python: {cmd}")
+    print(f"[DEBUG] Running AVD: {' '.join(cmd)}")
     result = subprocess.run(
         cmd,
         capture_output=True,
