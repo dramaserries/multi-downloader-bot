@@ -10,8 +10,11 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-# python -m avd use karein, avd nahi
-RUN python -m avd agent-setup
+# avd ko PATH mein add karein
+ENV PATH="/root/.local/bin:${PATH}"
+
+# avd agent-setup chalayein
+RUN avd agent-setup
 
 COPY . .
 
