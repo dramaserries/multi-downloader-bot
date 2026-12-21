@@ -11,7 +11,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 # avd agent-setup chalayein (ffmpeg aur deps install karega)
-RUN python -m avd agent-setup
+RUN avd agent-setup
 
 COPY . .
 
