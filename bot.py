@@ -4,6 +4,7 @@ import os
 import subprocess
 import threading
 import time
+import requests
 from flask import Flask
 import imageio_ffmpeg
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
@@ -18,6 +19,11 @@ os.environ["PATH"] += (
 # TOKENS FROM ENVIRONMENT VARIABLES
 # ==========================================
 TOKEN = os.environ.get("BOT_TOKEN", "9103593916:AAF17jAxQMOBBPd3pI5EIizS-yIM1Ow-R-w")
+
+# ==========================================
+# YAHAN NAYA SCRAPER URL DALEIN
+# ==========================================
+SCRAPER_URL = "https://instagram-video-scraper-xxxx.onrender.com"
 
 START_IMAGE = "nishu4.jpg"
 OVERLAY_IMAGE = "start_banner_rendered.jpg"
@@ -270,43 +276,32 @@ async def link_received(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 # ==========================================
-# DOWNLOAD USING AVD (SH KE THROUGH)
+# DOWNLOAD USING INSTAGRAM VIDEO SCRAPER API
 # ==========================================
-def download_with_avd(url: str, output_prefix: str):
-    """agent-video-downloader use karke download karta hai (sh ke through)."""
+def download_with_scraper(url: str, output_prefix: str):
+    """Instagram Video Scraper API use karke download karta hai."""
 
-    download_dir = "./avd_download"
-    os.makedirs(download_dir, exist_ok=True)
+    print(f"[DEBUG] Calling Instagram Video Scraper API...")
+    api_url = f"{SCRAPER_URL}/api/video?url={url}"
 
-    env = os.environ.copy()
-    env["AVD_DOWNLOAD_DIR"] = download_dir
-    env["PATH"] = env.get("PATH", "") + ":/root/.local/bin:/usr/local/bin"
+    response = requests.get(api_url, timeout=120)
+    response.raise_for_status()
 
-    # sh ke through avd chalayein
-    cmd = f"sh -c \"avd download '{url}'\""
+    data = response.json()
+    video_url = data.get("videoUrl")
 
-    print(f"[DEBUG] Running AVD: {cmd}")
-    result = subprocess.run(
-        cmd,
-        shell=True,
-        capture_output=True,
-        text=True,
-        timeout=180,
-        env=env,
-    )
+    if not video_url:
+        raise Exception(f"Scraper se video URL nahi mila. Data: {str(data)[:200]}")
 
-    if result.returncode != 0:
-        error_msg = result.stderr or result.stdout or "Unknown error"
-        raise Exception(f"AVD failed: {error_msg[:200]}")
+    print(f"[DEBUG] Got video URL, downloading...")
+    output_file = f"{output_prefix}.mp4"
 
-    files = glob.glob(f"{download_dir}/*")
-    if not files:
-        raise Exception("AVD ne koi file download nahi ki.")
+    video_response = requests.get(video_url, stream=True, timeout=120)
+    video_response.raise_for_status()
 
-    latest_file = max(files, key=os.path.getmtime)
-    ext = os.path.splitext(latest_file)[1]
-    output_file = f"{output_prefix}{ext}"
-    os.rename(latest_file, output_file)
+    with open(output_file, "wb") as f:
+        for chunk in video_response.iter_content(chunk_size=8192):
+            f.write(chunk)
 
     return output_file
 
@@ -366,7 +361,7 @@ async def button_click(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     try:
         filename = await asyncio.to_thread(
-            download_with_avd, url, user_prefix
+            download_with_scraper, url, user_prefix
         )
 
         if not filename or not os.path.exists(filename):
