@@ -10,9 +10,6 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-# avd agent-setup chalayein (ffmpeg aur deps install karega)
-RUN avd agent-setup
-
 COPY . .
 
 CMD python bot.py
